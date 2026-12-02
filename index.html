@@ -260,11 +260,16 @@ const ISSUES = [["schritte_unklar","Schritte unklar"],["naehrwerte_falsch","Näh
 let R = [], L = {}, ratings = {}, sel = {}, shown = 60, db = null;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const IMG = {};   // eingepackte Bilder (WebP, base64), Schlüssel = r.im
-const imgOf = r => (r.im && IMG[r.im]) ? "data:image/webp;base64," + IMG[r.im] : null;
+const IMG = {};   // eingepackte Bilder (WebP, base64): Fotos unter r.im, KI-Bilder unter "ki:" + r.id (haben Vorrang)
+const kiOf = r => !!(r && IMG["ki:" + r.id]);
+const imgOf = r => { const k = kiOf(r) ? "ki:" + r.id : (r.im && IMG[r.im] ? r.im : null); return k ? "data:image/webp;base64," + IMG[k] : null; };
 async function loadImgs() {
   try {
     const m = await fetch("bilder.json").then(x => x.ok ? x.json() : null); if (!m) return;
+    for (const g of (m.ki || [])) {   // KI-Bilder in Gruppen nach Code-Blöcken (neue Bilder ändern nur neue Gruppen)
+      Object.assign(IMG, await fetch(`ki_${g}.json`).then(x => x.ok ? x.json() : {}).catch(() => ({})));
+      if (tab === "katalog") render();
+    }
     for (let i = 0; i < m.n; i++) {
       const part = await fetch(`bilder_${i}.json`).then(x => x.ok ? x.json() : {});
       Object.assign(IMG, part);
@@ -376,7 +381,7 @@ function openR(r) {
       <div class="row-btns" style="flex:none"><button class="btn" type="button" id="pickT">${picks.includes(r.id) ? "In der Auswahl ✓" : "Zur Auswahl"}</button>
       <button class="btn" type="button" id="close">Schließen</button></div></div>
     ${img ? `<figure style="margin:0"><img class="hero" src="${esc(img)}" alt="${esc(r.t)}">
-      <figcaption class="credit">${r.imgc[3] === "ki" ? "KI-generiertes Bild, zeigt nicht das echte Gericht" : `${r.imgc[3] === "symbolbild" ? "Symbolbild · " : ""}Foto: ${esc(r.imgc[0] || "unbekannt")} · ${esc(r.imgc[1])}${safeUrl(r.imgc[2]) ? ` · <a href="${esc(r.imgc[2])}" target="_blank" rel="noopener">Quelle</a>` : ""}`}</figcaption></figure>` : ""}
+      <figcaption class="credit">${kiOf(r) || (r.imgc && r.imgc[3] === "ki") ? "KI-generiertes Bild, zeigt nicht das echte Gericht" : r.imgc ? `${r.imgc[3] === "symbolbild" ? "Symbolbild · " : ""}Foto: ${esc(r.imgc[0] || "unbekannt")} · ${esc(r.imgc[1])}${safeUrl(r.imgc[2]) ? ` · <a href="${esc(r.imgc[2])}" target="_blank" rel="noopener">Quelle</a>` : ""}` : ""}</figcaption></figure>` : ""}
     <div>${tags}</div>
     ${r.d ? `<p style="margin:0">${esc(r.d)}</p>` : ""}
     ${r.n ? `<div class="box"><h3>Je Portion ${r.sv ? `(${esc(r.svt || r.sv + " Portionen")})` : ""}</h3><div class="nut">
