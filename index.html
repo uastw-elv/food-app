@@ -307,7 +307,8 @@ fetch("rezepte.json").then(r => r.json()).then(d => {
 
 function buildDims() {
   const cnt = {}; R.forEach(r => r.tags.forEach(t => cnt[t] = (cnt[t] || 0) + 1));
-  $("dims").innerHTML = DIMS.map(([d, lab]) => {
+  const cn = collNames().filter(n => colls[n].length || sel["sammlung:" + n]);
+  $("dims").innerHTML = (cn.length ? `<div class="dim"><b>Meine Sammlungen</b><div class="chips">${cn.map(n => `<button type="button" class="chip" data-t="${esc("sammlung:" + n)}" aria-pressed="${!!sel["sammlung:" + n]}">${esc(n)} <small>${colls[n].length}</small></button>`).join("")}</div></div>` : "") + DIMS.map(([d, lab]) => {
     const ts = Object.keys(cnt).filter(t => t.startsWith(d + ":")).sort((a, b) => cnt[b] - cnt[a]);
     if (!ts.length) return "";
     return `<div class="dim"><b>${lab}</b><div class="chips">${ts.map(t => `<button type="button" class="chip" data-t="${esc(t)}" aria-pressed="${!!sel[t]}">${t.startsWith("quelle:") ? srcIcon(t.slice(7)) : ""}${esc(L[t] || t)} <small>${cnt[t]}</small></button>`).join("")}</div></div>`;
@@ -328,6 +329,11 @@ function buildDiet() {
     sel[t] ? delete sel[t] : sel[t] = 1; save(); buildDims(); syncSrc(); shown = 60; showTab("katalog"); render(); };
 }
 function syncSrc() {}
+/* Eigene Sammlungen (z. B. Favoriten, Meal Prep), pro Gerät gemerkt; im Filter als „Meine Sammlungen“ */
+let colls = {"Favoriten": []};
+try { const c = JSON.parse(localStorage.getItem("rk-colls") || "null"); if (c && typeof c === "object") colls = c } catch (e) {}
+const saveColls = () => { try { localStorage.setItem("rk-colls", JSON.stringify(colls)) } catch (e) {} };
+const collNames = () => Object.keys(colls).sort((a, b) => a === "Favoriten" ? -1 : b === "Favoriten" ? 1 : a.localeCompare(b, "de"));
 function save() { syncSrc(); try { localStorage.setItem("rk-filter", JSON.stringify(sel)) } catch (e) {} }
 $("q").oninput = () => { shown = 60; render() }; $("sort").onchange = render; $("view").onchange = () => { shown = 60; render() };
 $("reset").onclick = () => { sel = {}; save(); $("q").value = ""; buildDims(); render(); };
@@ -339,7 +345,7 @@ function filtered() {
   let out = R.filter(r => {
     if (q && !q.split(/\s+/).every(w => r._s.includes(w))) return false;
     // ODER innerhalb einer Dimension, UND zwischen Dimensionen; Ernährungsformen gelten immer zusammen (vegetarisch + laktosefrei)
-    for (const d in byDim) if (!(d === "ernaehrungsform" ? byDim[d].every(t => r.tags.includes(t)) : byDim[d].some(t => r.tags.includes(t)))) return false;
+    for (const d in byDim) if (!(d === "sammlung" ? byDim[d].some(t => (colls[t.slice(9)] || []).includes(r.id)) : d === "ernaehrungsform" ? byDim[d].every(t => r.tags.includes(t)) : byDim[d].some(t => r.tags.includes(t)))) return false;
     const rt = ratings[r.id];
     if (v === "aktiv" && rt && rt.verdict === "aussortieren") return false;
     if (v === "unrated" && rt) return false;
@@ -398,6 +404,11 @@ function openR(r) {
       <figcaption class="credit">${kiOf(r) || (r.imgc && r.imgc[3] === "ki") ? "KI-generiertes Bild, zeigt nicht das echte Gericht" : r.imgc ? `${r.imgc[3] === "symbolbild" ? "Symbolbild · " : ""}Foto: ${esc(r.imgc[0] || "unbekannt")} · ${esc(r.imgc[1])}${safeUrl(r.imgc[2]) ? ` · <a href="${esc(r.imgc[2])}" target="_blank" rel="noopener">Quelle</a>` : ""}` : ""}</figcaption></figure>` : ""}
     <div>${tags}</div>
     ${r.d ? `<p style="margin:0">${esc(r.d)}</p>` : ""}
+    <div class="box"><h3>Sammlungen</h3>
+      <div class="chips" id="collChips" role="group" aria-label="Rezept in Sammlungen ablegen" style="margin-top:8px"></div>
+      <form id="collNew" class="bar" style="margin-top:10px"><input type="text" id="collName" maxlength="40" placeholder="Neue Sammlung, z. B. Meal Prep" aria-label="Name der neuen Sammlung" style="flex:1 1 180px;min-width:0;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+        <button class="btn" type="submit">Anlegen</button></form>
+      <p class="note" id="collMsg" aria-live="polite" style="margin:6px 0 0"></p></div>
     ${r.n ? `<div class="box"><h3>Je Portion ${r.sv ? `(${esc(r.svt || r.sv + " Portionen")})` : ""}</h3><div class="nut">
       <div><b>${r.n[0]}</b><span>kcal</span></div><div><b>${r.n[1]} g</b><span>Protein</span></div>
       <div><b>${r.n[2]} g</b><span>Kohlenhydrate</span></div><div><b>${r.n[3]} g</b><span>Fett</span></div></div>
@@ -436,6 +447,16 @@ function openR(r) {
     $("svMinus").onclick = () => setSv(ppl - 1); $("svPlus").onclick = () => setSv(ppl + 1);
     $("svMinus").disabled = ppl <= 1; $("svPlus").disabled = ppl >= 20;
   }
+  const drawColl = () => { $("collChips").innerHTML = collNames().map(n => { const on = colls[n].includes(r.id);
+    return `<button type="button" class="chip" data-coll="${esc(n)}" aria-pressed="${on}">${on ? "✓ " : ""}${esc(n)}</button>`; }).join(""); };
+  drawColl();
+  $("collChips").onclick = e => { const b = e.target.closest("[data-coll]"); if (!b) return; const n = b.dataset.coll, list = colls[n] || (colls[n] = []), on = list.includes(r.id);
+    if (on) { colls[n] = list.filter(x => x !== r.id); if (!colls[n].length && n !== "Favoriten") delete colls[n]; } else list.push(r.id);
+    saveColls(); drawColl(); buildDims(); render(); $("collMsg").textContent = on ? `Aus „${n}“ entfernt.` : `In „${n}“ abgelegt.`;
+    const again = document.querySelector(`#collChips [data-coll="${CSS.escape(n)}"]`); if (again) again.focus(); };
+  $("collNew").onsubmit = e => { e.preventDefault(); const n = $("collName").value.trim().replace(/\s+/g, " ").slice(0, 40); if (!n) return;
+    (colls[n] ||= []); if (!colls[n].includes(r.id)) colls[n].push(r.id); $("collName").value = "";
+    saveColls(); drawColl(); buildDims(); render(); $("collMsg").textContent = `Sammlung „${n}“ angelegt, Rezept abgelegt.`; };
   $("pickT").onclick = () => { togglePick(r.id); $("pickT").textContent = picks.includes(r.id) ? "In der Auswahl ✓" : "Zur Auswahl"; };
   if (db) {
     const st = {stars: rt.stars || 0, verdict: rt.verdict || null, issues: [...(rt.issues || [])]};
