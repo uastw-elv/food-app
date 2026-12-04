@@ -147,9 +147,14 @@ textarea { width: 100%; min-height: 60px }
 .iconbtn { border: 1px solid var(--line); background: transparent; color: var(--muted); border-radius: 8px; padding: 4px 8px; font: 500 12px var(--body); cursor: pointer }
 .shop h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 12px 0 4px; font-family: var(--body) }
 .shop ul { list-style: none; margin: 0; padding: 0 }
-.shop li { display: grid; grid-template-columns: auto 1fr; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); align-items: start }
+.shop li { display: grid; grid-template-columns: auto 1fr auto; gap: 10px; padding: 7px 0; border-bottom: 1px dashed var(--line); align-items: start }
 .shop li input { width: 20px; height: 20px; margin-top: 2px; accent-color: var(--accent) }
 .shop li.done .what { text-decoration: line-through; color: var(--muted) }
+.shop li .iconbtn { min-height: 36px; white-space: nowrap }
+.catord { list-style: none; margin: 6px 0 10px; padding: 0; display: grid; gap: 4px }
+.catord li { display: flex; align-items: center; gap: 8px; border: 0; padding: 2px 0 }
+.catord li span { flex: 1 }
+.catord .iconbtn { min-width: 40px; min-height: 36px; font-size: 15px }
 .what b { font-weight: 600 } .for { display: block; font-size: 12px; color: var(--muted) }
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px }
 .persons { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; flex-wrap: wrap }
@@ -226,7 +231,7 @@ textarea { width: 100%; min-height: 60px }
       <div class="panel"><div class="dlg-head"><h2 id="pickHead">Deine Auswahl</h2><button class="btn" type="button" id="clearPicks">Leeren</button></div>
         <div id="pickList"></div></div>
       <div class="panel shop"><div class="dlg-head"><h2>Einkaufsliste</h2>
-        <div class="row-btns"><button class="btn" type="button" id="copyList">Kopieren</button><button class="btn" type="button" id="uncheck">Haken entfernen</button></div></div>
+        <div class="row-btns"><button class="btn" type="button" id="copyList">Teilen</button><button class="btn" type="button" id="uncheck">Haken entfernen</button></div></div>
         <div class="persons" role="group" aria-labelledby="persLbl"><span id="persLbl">Für</span>
           <button class="round small" type="button" id="persMinus" aria-label="Eine Person weniger">−</button>
           <output id="persN" aria-live="polite">2</output>
@@ -368,15 +373,21 @@ $("grid").onclick = e => { const c = e.target.closest(".card"); if (c) openR(R.f
 
 function openR(r) {
   const img = imgOf(r), rt = ratings[r.id] || {};
-  const group = role => r.ing.filter(i => i[1] === role).map(i => `<li>${esc(i[0])}</li>`).join("");
-  const kern = group("k"), opt = group("o"), vor = group("v");
+  let ppl = pplOf(r);
+  const fac = () => r.sv ? ppl / r.sv : 1;
+  const group = role => r.ing.filter(i => i[1] === role).map(i => `<li>${esc(scaleRaw(i[0], fac()))}</li>`).join("");
+  const ingHtml = () => { const kern = group("k"), opt = group("o"), vor = group("v");
+    return `${kern ? `<div class="role">Einkaufen</div><ul class="ing">${kern}</ul>` : ""}
+        ${opt ? `<div class="role">Optional</div><ul class="ing">${opt}</ul>` : ""}
+        ${vor ? `<div class="role">Aus dem Vorrat</div><ul class="ing">${vor}</ul>` : ""}
+        ${!r.ing.length ? `<p class="note">Zutaten stehen nur im Video.</p>` : ""}`; };
   const tags = r.tags.filter(t => !t.startsWith("quelle:")).map(t => `<span class="pill">${esc(L[t] || t)}</span>`).join(" ");
   const src = safeUrl(r.url);
   $("dlgbody").innerHTML = `
     <div class="dlg-head"><div><h2>${esc(r.t)}</h2>
       <div class="credit">${r.src === "instagram" ? `${srcBadge(r, 20)} von ${esc(r.by)} · ` : r.src === "kochbuch" ? `${srcBadge(r, 20)} Kochbuch „Weird Times Dining“ · ` : (r.src === "blog" || r.src === "gutekueche") && r.by ? `Rezept von ${esc(r.by)} · ` : ""}
       ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener">${r.src === "instagram" ? "Video auf Instagram ansehen" : "Originalrezept"}</a> · ` : ""}${esc(r.lic)}</div></div>
-      <div class="row-btns" style="flex:none"><button class="btn" type="button" id="pickT">${picks.includes(r.id) ? "In der Auswahl ✓" : "Zur Auswahl"}</button>
+      <div class="row-btns" style="flex:none">${r.st.length ? `<button class="btn primary" type="button" id="cookT">Kochen</button>` : ""}<button class="btn" type="button" id="pickT">${picks.includes(r.id) ? "In der Auswahl ✓" : "Zur Auswahl"}</button>
       <button class="btn" type="button" id="close">Schließen</button></div></div>
     ${img ? `<figure style="margin:0"><img class="hero" src="${esc(img)}" alt="${esc(r.t)}">
       <figcaption class="credit">${kiOf(r) || (r.imgc && r.imgc[3] === "ki") ? "KI-generiertes Bild, zeigt nicht das echte Gericht" : r.imgc ? `${r.imgc[3] === "symbolbild" ? "Symbolbild · " : ""}Foto: ${esc(r.imgc[0] || "unbekannt")} · ${esc(r.imgc[1])}${safeUrl(r.imgc[2]) ? ` · <a href="${esc(r.imgc[2])}" target="_blank" rel="noopener">Quelle</a>` : ""}` : ""}</figcaption></figure>` : ""}
@@ -388,10 +399,13 @@ function openR(r) {
       <p class="note">${r.nest ? "Grob geschätzt beim Import, nicht nachgerechnet." : `Berechnet aus den Zutaten (USDA-Nährwerte), ${Math.round(r.n[5] * 100)} % der Zutatenmenge erfasst${r.n[6] ? ` · ca. ${r.n[6].toFixed(2).replace(".", ",")} € je Portion` : ""}.`}</p></div>` : ""}
     <div class="cols">
       <div class="box"><h3>Zutaten</h3>
-        ${kern ? `<div class="role">Einkaufen</div><ul class="ing">${kern}</ul>` : ""}
-        ${opt ? `<div class="role">Optional</div><ul class="ing">${opt}</ul>` : ""}
-        ${vor ? `<div class="role">Aus dem Vorrat</div><ul class="ing">${vor}</ul>` : ""}
-        ${!r.ing.length ? `<p class="note">Zutaten stehen nur im Video.</p>` : ""}</div>
+        ${r.sv && r.ing.length ? `<div class="persons" role="group" aria-label="Portionen umrechnen" style="margin-top:8px">
+          <button class="round small" type="button" id="svMinus" aria-label="Eine Portion weniger">−</button>
+          <output id="svN" aria-live="polite">${ppl}</output>
+          <button class="round small" type="button" id="svPlus" aria-label="Eine Portion mehr">+</button>
+          <span id="svTxt">${ppl === 1 ? "Portion" : "Portionen"}</span></div>
+          <p class="note" style="margin:0">Originalrezept: ${esc(r.svt || r.sv + " Portionen")}. Mengen werden umgerechnet.</p>` : ""}
+        <div id="ingBox">${ingHtml()}</div></div>
       <div class="box"><h3>Zubereitung</h3>${r.st.length ? `<ol class="steps">${r.st.map(s => `<li>${s[1] ? `<b>${esc(s[1])}: </b>` : ""}${esc(s[0])}</li>`).join("")}</ol>` : `<p class="note">Die Schritte zeigt das Video.</p>`}</div>
     </div>
     ${r.sp.length ? `<div class="box"><h3>Rund um den Sport</h3><div style="overflow-x:auto"><table class="sport"><tr><th>Sport</th><th>Vorher</th><th>Nachher</th></tr>
@@ -409,6 +423,14 @@ function openR(r) {
     </div>
     <p class="credit">${esc(r.attr)}</p>`;
   $("close").onclick = () => $("dlg").close();
+  if ($("cookT")) $("cookT").onclick = () => window.startCook && window.startCook(r, fac());
+  if ($("svMinus")) {
+    const setSv = n => { ppl = Math.min(20, Math.max(1, n)); $("svN").textContent = ppl; $("svTxt").textContent = ppl === 1 ? "Portion" : "Portionen";
+      $("svMinus").disabled = ppl <= 1; $("svPlus").disabled = ppl >= 20; $("ingBox").innerHTML = ingHtml();
+      if (ppl === persons) delete perDish[r.id]; else perDish[r.id] = ppl; savePersons(); if (picks.includes(r.id)) renderPicks(); };
+    $("svMinus").onclick = () => setSv(ppl - 1); $("svPlus").onclick = () => setSv(ppl + 1);
+    $("svMinus").disabled = ppl <= 1; $("svPlus").disabled = ppl >= 20;
+  }
   $("pickT").onclick = () => { togglePick(r.id); $("pickT").textContent = picks.includes(r.id) ? "In der Auswahl ✓" : "Zur Auswahl"; };
   if (db) {
     const st = {stars: rt.stars || 0, verdict: rt.verdict || null, issues: [...(rt.issues || [])]};
@@ -555,6 +577,12 @@ const CATS = [["Obst & Gemüse", ["gemuese", "obst", "kraeuter"]], ["Fleisch & F
   ["Brot, Nudeln & Getreide", ["getreide", "backware", "backzutat"]], ["Konserven, Saucen & Nüsse", ["konserve", "sauce", "huelsenfruechte", "nuesse", "trockenobst"]],
   ["Getränke", ["getraenk", "alkohol"]], ["Gewürze & Öl", ["gewuerz", "fett_oel"]]];
 const catOf = c => { const f = CATS.find(x => x[1].includes(c)); return f ? f[0] : "Sonstiges"; };
+// "Hab ich zu Hause" (je Zutat) und eigene Regal-Reihenfolge wie im eigenen Supermarkt, beides pro Gerät gemerkt
+let home = {}, catOrder = [];
+try { home = JSON.parse(localStorage.getItem("rk-home") || "{}"); catOrder = JSON.parse(localStorage.getItem("rk-catorder") || "[]") } catch (e) {}
+const saveHome = () => { try { localStorage.setItem("rk-home", JSON.stringify(home)); localStorage.setItem("rk-catorder", JSON.stringify(catOrder)) } catch (e) {} };
+const ALLCATS = [...CATS.map(c => c[0]), "Sonstiges"];
+const catList = () => [...catOrder.filter(c => ALLCATS.includes(c)), ...ALLCATS.filter(c => !catOrder.includes(c))];
 function shopping() {
   const sel = picks.map(id => R.find(r => r.id === id)).filter(Boolean), items = {};
   sel.forEach(r => r.ing.forEach(i => {
@@ -580,13 +608,19 @@ function renderPicks() {
       <ol class="steps" style="margin-top:8px">${r.st.map(s => `<li>${s[1] ? `<b>${esc(s[1])}: </b>` : ""}${esc(s[0])}</li>`).join("")}</ol></details>`).join("")
     : `<div class="empty"><p>Noch nichts ausgewählt.</p><button class="btn primary" type="button" onclick="showTab('wischen')">Rezepte wischen</button></div>`;
   const li = it => `<li class="${checked[it.key] ? "done" : ""}"><input type="checkbox" data-k="${esc(it.key)}" ${checked[it.key] ? "checked" : ""} aria-label="${esc(it.name)} erledigt">
-    <span class="what"><b>${esc(it.name)}</b> ${it.name !== amount(it) ? `<span class="note">${esc(amount(it))}</span>` : ""}<span class="for">für ${esc(it.dishes.join(", "))}</span></span></li>`;
-  const kern = items.filter(i => i.role === "k"), opt = items.filter(i => i.role === "o"), vor = items.filter(i => i.role === "v");
-  const groups = [...CATS.map(c => c[0]), "Sonstiges"].map(c => [c, kern.filter(i => i.cat === c).sort((a, b) => a.name.localeCompare(b.name, "de"))]).filter(g => g[1].length);
+    <span class="what"><b>${esc(it.name)}</b> ${it.name !== amount(it) ? `<span class="note">${esc(amount(it))}</span>` : ""}<span class="for">für ${esc(it.dishes.join(", "))}</span></span>
+    <button class="iconbtn" type="button" data-h="${esc(it.key)}" aria-label="${esc(it.name)}: ${home[it.key] ? "doch kaufen" : "hab ich zu Hause"}">${home[it.key] ? "Doch kaufen" : "Hab ich"}</button></li>`;
+  const atHome = items.filter(i => home[i.key]), rest = items.filter(i => !home[i.key]);
+  const kern = rest.filter(i => i.role === "k"), opt = rest.filter(i => i.role === "o"), vor = rest.filter(i => i.role === "v");
+  const order = catList();
+  const groups = order.map(c => [c, kern.filter(i => i.cat === c).sort((a, b) => a.name.localeCompare(b.name, "de"))]).filter(g => g[1].length);
   $("shopList").innerHTML = !sel.length ? `<p class="note">Die Liste entsteht aus deiner Auswahl: nur notwendige Zutaten, mit Hinweis, wofür.</p>` :
     groups.map(([c, xs]) => `<h3>${c}</h3><ul>${xs.map(li).join("")}</ul>`).join("") +
     (vor.length ? `<details><summary class="note" style="cursor:pointer;margin-top:12px">Im Vorrat prüfen (${vor.length})</summary><ul>${vor.map(li).join("")}</ul></details>` : "") +
-    (opt.length ? `<details><summary class="note" style="cursor:pointer;margin-top:8px">Optionale Empfehlungen (${opt.length})</summary><ul>${opt.map(li).join("")}</ul></details>` : "");
+    (opt.length ? `<details><summary class="note" style="cursor:pointer;margin-top:8px">Optionale Empfehlungen (${opt.length})</summary><ul>${opt.map(li).join("")}</ul></details>` : "") +
+    (atHome.length ? `<details id="homeBox"><summary class="note" style="cursor:pointer;margin-top:8px">Schon zu Hause (${atHome.length})</summary><ul>${atHome.map(li).join("")}</ul></details>` : "") +
+    `<details id="ordBox"><summary class="note" style="cursor:pointer;margin-top:8px">Reihenfolge wie in meinem Supermarkt</summary>
+      <ol class="catord">${order.map((c, n) => `<li><span>${esc(c)}</span><button class="iconbtn" type="button" data-up="${n}" aria-label="${esc(c)} nach oben" ${n ? "" : "disabled"}>↑</button><button class="iconbtn" type="button" data-down="${n}" aria-label="${esc(c)} nach unten" ${n < order.length - 1 ? "" : "disabled"}>↓</button></li>`).join("")}</ol></details>`;
   $("persN").textContent = persons; $("persTxt").textContent = persons === 1 ? "Person" : "Personen";
   $("persMinus").disabled = persons <= 1; $("persPlus").disabled = persons >= 20;
   const own = sel.filter(r => perDish[r.id] && perDish[r.id] !== persons).length;
@@ -609,18 +643,31 @@ $("pickList").onclick = e => {
 $("shopList").onchange = e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? checked[k] = 1 : delete checked[k];
   e.target.closest("li").classList.toggle("done", e.target.checked); savePicks(); };
 $("uncheck").onclick = () => { checked = {}; savePicks(); renderPicks(); };
+$("shopList").onclick = e => {
+  const h = e.target.closest("[data-h]"), up = e.target.closest("[data-up]"), dn = e.target.closest("[data-down]");
+  if (h) { const k = h.dataset.h, was = !!home[k]; was ? delete home[k] : home[k] = 1; saveHome();
+    const homeOpen = $("homeBox") && $("homeBox").open; renderPicks(); if (homeOpen && $("homeBox")) $("homeBox").open = true;
+    $("copyMsg").textContent = was ? "Kommt wieder auf die Liste." : "Unter „Schon zu Hause“ abgelegt."; return; }
+  if (up || dn) { const o = catList(), n = +(up || dn).dataset[up ? "up" : "down"], m = up ? n - 1 : n + 1; if (m < 0 || m >= o.length) return;
+    [o[n], o[m]] = [o[m], o[n]]; catOrder = o; saveHome(); renderPicks(); $("ordBox").open = true;
+    const b = document.querySelector(`#ordBox [data-${up ? "up" : "down"}="${m}"]`) || document.querySelector(`#ordBox [data-up="${m}"], #ordBox [data-down="${m}"]`); if (b && !b.disabled) b.focus(); else { const any = document.querySelector(`#ordBox li:nth-child(${m + 1}) button:not([disabled])`); if (any) any.focus(); } }
+};
 let clearArm = false;
 $("clearPicks").onclick = () => {
   if (!clearArm) { clearArm = true; $("clearPicks").textContent = "Wirklich leeren?"; setTimeout(() => { clearArm = false; $("clearPicks").textContent = "Leeren"; }, 3000); return; }
-  clearArm = false; $("clearPicks").textContent = "Leeren"; picks = []; checked = {}; savePicks(); renderPicks();
+  clearArm = false; $("clearPicks").textContent = "Leeren"; picks = []; checked = {}; home = {}; savePicks(); saveHome(); renderPicks();
 };
 $("copyList").onclick = async () => {
   const {sel, items} = shopping(); if (!sel.length) return;
   const kern = items.filter(i => i.role === "k");
   const txt = "Einkaufsliste – " + sel.map(r => `${r.t} (${pplOf(r)} P.)`).join(", ") + "\n\n" +
-    [...CATS.map(c => c[0]), "Sonstiges"].map(c => { const xs = kern.filter(i => i.cat === c && !checked[i.key]); return xs.length ? c + "\n" + xs.map(i => `- ${i.name}${i.name !== amount(i) ? " (" + amount(i) + ")" : ""} – für ${i.dishes.join(", ")}`).join("\n") : ""; }).filter(Boolean).join("\n\n");
+    catList().map(c => { const xs = kern.filter(i => i.cat === c && !checked[i.key] && !home[i.key]); return xs.length ? c + "\n" + xs.map(i => `- ${i.name}${i.name !== amount(i) ? " (" + amount(i) + ")" : ""} – für ${i.dishes.join(", ")}`).join("\n") : ""; }).filter(Boolean).join("\n\n");
+  if (navigator.share) {
+    try { await navigator.share({title: "Einkaufsliste", text: txt}); $("copyMsg").textContent = "Geteilt."; return; }
+    catch (e) { if (e && e.name === "AbortError") return; }
+  }
   try { await navigator.clipboard.writeText(txt); $("copyMsg").textContent = "Kopiert. In Notizen oder Erinnerungen einfügen."; }
-  catch (e) { $("copyMsg").textContent = "Kopieren ging hier nicht. Liste bitte markieren und kopieren."; }
+  catch (e) { $("copyMsg").textContent = "Teilen ging hier nicht. Liste bitte markieren und kopieren."; }
 };
 
 /* ---------- Instagram-Import: Link + Beschreibung (+ Screenshots) einfügen, Claude liest das Rezept aus ---------- */
@@ -843,5 +890,6 @@ openR = function (r) {
 <script src="wochenplan.js"></script>
 <script src="saison.js"></script>
 <script src="kuehlschrank.js"></script>
+<script src="kochen.js"></script>
 </body>
 </html>
