@@ -320,11 +320,14 @@ const css = `
 .wp-meal .facts { margin-top: 2px }
 .wp-meal .pills { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px }
 .wp-meal .iconbtn { min-height: 40px; min-width: 44px }
+.wp-meal .btns { display: flex; flex-direction: column; gap: 6px }
+.wp-meal.out .ttl, .wp-meal.out .facts { color: var(--muted); text-decoration: line-through }
+.wp-note { display: block } .wp-note input { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px }
 .wp-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px }
 .tabs { overflow-x: auto }
 `;
 
-let S = load("wp-settings", null), plan = load("wp-plan", null), wchecked = load("wp-checked", {});
+let S = load("wp-settings", null), plan = load("wp-plan", null), wchecked = load("wp-checked", {}), notes = load("wp-notes", {});
 S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), S || {});
 if (!Array.isArray(S.sport) || S.sport.length !== 7) S.sport = JSON.parse(JSON.stringify(DEFAULTS.sport));
 function load(k, def) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def } catch (e) { return def } }
@@ -370,13 +373,18 @@ function mount() {
   g("wpPMinus").onclick = () => { setPersons(persons - 1); render(); };
   g("wpPPlus").onclick = () => { setPersons(persons + 1); render(); };
   g("wpDays").onclick = e => {
-    const o = e.target.closest("[data-open]"), s = e.target.closest("[data-swap]");
+    const o = e.target.closest("[data-open]"), s = e.target.closest("[data-swap]"), u = e.target.closest("[data-out]");
+    if (u) { const [d, slot] = u.dataset.out.split("|"), m = plan.days[+d][slot]; if (!m) return; m.out = !m.out; store("wp-plan", plan); render();
+      const b = doc.querySelector(`[data-out="${d}|${slot}"]`); if (b) b.focus();
+      g("wpMsg").textContent = m.out ? `${SLOT[slot]} am ${DAYS[d]}: auswärts, kommt nicht auf die Einkaufsliste.` : `${SLOT[slot]} am ${DAYS[d]} wird wieder gekocht.`; return; }
     if (o) openR(R.find(r => r.id === o.dataset.open));
     if (s) { const [d, slot] = s.dataset.swap.split("|"); if (E().swap(plan, S, +d, slot)) { store("wp-plan", plan); render();
       const b = doc.querySelector(`[data-swap="${d}|${slot}"]`); if (b) b.focus(); g("wpMsg").textContent = `${SLOT[slot]} am ${DAYS[d]} getauscht.`; } }
   };
   g("wpShop").onchange = e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? wchecked[k] = 1 : delete wchecked[k];
     e.target.closest("li").classList.toggle("done", e.target.checked); store("wp-checked", wchecked); };
+  g("wpDays").oninput = e => { const d = e.target.dataset.note; if (d === undefined) return;
+    const v = e.target.value.slice(0, 200); if (v.trim()) notes[d] = v; else delete notes[d]; store("wp-notes", notes); };
   g("wpShop").onclick = e => { if (e.target.id === "wpCopy") copyList(); if (e.target.id === "wpUncheck") { wchecked = {}; store("wp-checked", wchecked); render(); } };
 }
 
@@ -454,6 +462,8 @@ function render() {
     return `<section class="wp-day" aria-labelledby="wpd${d}"><h3 id="wpd${d}">${DAYS[d]} ${T.sport ? `<span class="pill">${SPORTS[T.sport][0]}</span>` : ""}
       <span class="tot">${fmt(s.kcal)} / ${fmt(T.kcal)} kcal · ${s.prot} g Eiweiß</span></h3>
       ${sportHint(T)}
+      <label class="wp-note"><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Notiz für ${DAYS[d]}</span>
+        <input type="text" data-note="${d}" maxlength="200" placeholder="Notiz, z. B. auswärts essen, Gäste, Reste" value="${esc(notes[d] || "")}"></label>
       <ul class="wp-meals">${slots.map(k => meal(dd[k], k, d, T, M)).join("")}</ul></section>`;
   }).join("");
   renderShop(M);
@@ -465,21 +475,23 @@ function meal(m, slot, d, T, M) {
   const h = role && T.sport ? r.sp.find(x => x[0] === T.sport && x[1] === (role === "unterwegs" ? "vorher" : role)) : null;
   const label = slot === "sn" && T.snackRole ? (T.snackRole === "unterwegs" ? "Snack für unterwegs" : "Snack vor dem Training") : SLOT[slot];
   const pills = [];
+  if (m.out) pills.push(`<span class="pill warn">Auswärts, nicht auf der Einkaufsliste</span>`);
   if (m.rest) pills.push(`<span class="pill">Rest vom Vortag</span>`);
   if (m.double) pills.push(`<span class="pill">Doppelt kochen, Rest für morgen Mittag</span>`);
   if (h) pills.push(`<span class="pill ${RATE[h[2]] >= 1.2 ? "warn" : ""}" title="${esc(h[3])}">${role === "nachher" ? "Nach" : "Vor"} dem Training: ${esc(h[2])}</span>`);
-  return `<li class="wp-meal"><div><span class="slot">${label}</span>
+  return `<li class="wp-meal${m.out ? " out" : ""}"><div><span class="slot">${label}</span>
     <button type="button" class="ttl" data-open="${esc(r.id)}">${srcBadge(r, 16)} ${esc(r.t)}</button>
     <div class="facts"><span>${fmtF(m.f)} ${m.f === 1 ? "Portion" : "Portionen"}</span><span>${fmt(r.n[0] * m.f)} kcal</span><span>${Math.round(r.n[1] * m.f)} g Eiweiß</span>${r.tm && !m.rest ? `<span>${r.tm} Min.</span>` : ""}</div>
     ${pills.length ? `<div class="pills">${pills.join("")}</div>` : ""}</div>
-    <button type="button" class="iconbtn" data-swap="${d}|${slot}" aria-label="${label} am ${DAYS[d]} tauschen">Tauschen</button></li>`;
+    <div class="btns"><button type="button" class="iconbtn" data-swap="${d}|${slot}" aria-label="${label} am ${DAYS[d]} tauschen">Tauschen</button>
+    <button type="button" class="iconbtn" data-out="${d}|${slot}" aria-pressed="${!!m.out}" aria-label="${label} am ${DAYS[d]}: auswärts essen">Auswärts</button></div></li>`;
 }
 
 /* Einkaufsliste: nur Kernzutaten, Vorrat und Optionales eingeklappt, je Posten das Gericht mit Tagen */
 const DS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 function shopItems(M) {
   const items = {}, cook = {};
-  plan.days.forEach((dd, d) => Object.values(dd).forEach(m => { const r = M[m.id]; if (!r) return;
+  plan.days.forEach((dd, d) => Object.values(dd).forEach(m => { const r = M[m.id]; if (!r || m.out) return;
     const c = cook[r.id] ||= {r, port: 0, days: []}; c.port += m.f * persons; if (!m.rest && !c.days.includes(DS[d])) c.days.push(DS[d]); }));
   Object.values(cook).forEach(({r, port, days}) => {
     const f = r.sv ? port / r.sv : port, dish = `${r.t} (${days.join(", ")})`;
@@ -499,7 +511,7 @@ function renderShop(M) {
   const kern = items.filter(i => i.role === "k"), opt = items.filter(i => i.role === "o"), vor = items.filter(i => i.role === "v");
   const groups = [...CATS.map(c => c[0]), "Sonstiges"].map(c => [c, kern.filter(i => i.cat === c).sort((a, b) => a.name.localeCompare(b.name, "de"))]).filter(x => x[1].length);
   g("wpShop").hidden = false;
-  g("wpShop").innerHTML = `<div class="dlg-head"><h2>Einkaufsliste für die Woche</h2><div class="row-btns"><button class="btn" type="button" id="wpCopy">Kopieren</button><button class="btn" type="button" id="wpUncheck">Haken entfernen</button></div></div>
+  g("wpShop").innerHTML = `<div class="dlg-head"><h2>Einkaufsliste für die Woche</h2><div class="row-btns"><button class="btn" type="button" id="wpCopy">Teilen</button><button class="btn" type="button" id="wpUncheck">Haken entfernen</button></div></div>
     <p class="note" style="margin:0">Nur was du wirklich brauchst, für ${persons} ${persons === 1 ? "Person" : "Personen"}. Reste sind schon eingerechnet.</p><p class="note" id="wpCopyMsg" aria-live="polite" style="margin:0"></p>` +
     groups.map(([c, xs]) => `<h3>${c}</h3><ul>${xs.map(li).join("")}</ul>`).join("") +
     (vor.length ? `<details><summary class="note" style="cursor:pointer;margin-top:12px;min-height:32px">Im Vorrat prüfen (${vor.length})</summary><ul>${vor.map(li).join("")}</ul></details>` : "") +
@@ -509,6 +521,7 @@ async function copyList() {
   const items = shopItems(byId()).filter(i => i.role === "k" && !wchecked[i.key]);
   const txt = `Einkaufsliste Wochenplan (${persons} P.)\n\n` + [...CATS.map(c => c[0]), "Sonstiges"].map(c => { const xs = items.filter(i => i.cat === c);
     return xs.length ? c + "\n" + xs.map(i => `- ${i.name}${i.name !== amount(i) ? " (" + amount(i) + ")" : ""} – für ${i.dishes.join("; ")}`).join("\n") : ""; }).filter(Boolean).join("\n\n");
+  if (navigator.share) { try { await navigator.share({title: "Einkaufsliste Wochenplan", text: txt}); g("wpCopyMsg").textContent = "Geteilt."; return; } catch (e) { if (e && e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(txt); g("wpCopyMsg").textContent = "Kopiert. In Notizen oder Erinnerungen einfügen."; }
   catch (e) { g("wpCopyMsg").textContent = "Kopieren ging hier nicht. Liste bitte markieren und kopieren."; }
 }
