@@ -284,9 +284,7 @@ try { sel = JSON.parse(localStorage.getItem("rk-filter") || "{}") } catch (e) { 
 fetch("rezepte.json").then(r => r.json()).then(d => {
   L = d[0].labels; R = d.slice(1);
   R.forEach(r => r._s = (r.t + " " + r.ing.map(i => i[0]).join(" ")).toLowerCase());
-  const by = s => R.filter(r => r.src === s).length, ig = by("instagram"), kb = by("kochbuch"), bl = by("blog"), gk = by("gutekueche");
-  $("sub").textContent = `${R.length} Rezepte. Das Logo am Rezept zeigt die Quelle. Quelle, Ernährung (z. B. vegan, laktosefrei) und mehr wählst du unter „Filter“.` +
-    (ig || kb || bl || gk ? " Rezepte aus Instagram, Kochbuch, Blogs und gutekueche.at sind nur privat, mit Link zum Original." : "");
+  $("sub").hidden = true;
   buildDims(); render(); initSwipe(); renderPicks(); loadImgs();
 }).catch(() => { $("sub").textContent = "Die Rezeptdaten konnten nicht geladen werden. Seite neu laden."; });
 
@@ -349,8 +347,8 @@ function filtered() {
 function render() {
   if (!R.length) return;
   const f = filtered();
-  $("count").textContent = `${f.length} von ${R.length} Rezepten`;
   const nf = Object.keys(sel).length; $("filterN").textContent = nf ? `(${nf} aktiv)` : "";
+  $("count").textContent = (nf || $("q").value.trim()) ? `${f.length} Treffer` : "";
   $("grid").innerHTML = f.slice(0, shown).map(card).join("") || `<p class="note">Keine Treffer. Filter lockern oder Suche ändern.</p>`;
   $("more").hidden = f.length <= shown;
 }
