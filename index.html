@@ -108,7 +108,7 @@ textarea { width: 100%; min-height: 60px }
 .book { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--warn); color: #fff; flex: none }
 .book svg { width: 16px; height: 16px }
 .sb { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: #fff; flex: none }
-.sb svg { width: 16px; height: 16px } .sb.wiki { background: #4a5560 } .sb.blog { background: #2f7a4f } .sb.gk { background: #b5562a }
+.sb svg { width: 16px; height: 16px } .sb.wiki { background: #4a5560 } .sb.blog { background: #2f7a4f } .sb.gk { background: #b5562a } .sb.mc { background: #a8324a }
 .chip .ig, .chip .book, .chip .sb { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; vertical-align: middle; margin-right: 2px }
 .chip .ig svg, .chip .book svg, .chip .sb svg { width: 12px; height: 12px }
 .tabs { display: flex; gap: 6px; margin: 0 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; width: fit-content; max-width: 100% }
@@ -162,7 +162,10 @@ textarea { width: 100%; min-height: 60px }
 .persons .round { width: 44px; height: 44px; font-size: 1.3rem }
 .pick .pp { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: .95rem }
 .pick .pp select { min-height: 44px; font: inherit; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--card, transparent); color: inherit }
-.imp-row { margin: 4px 0 12px }
+.imp-row { margin: 4px 0 12px; display: flex; flex-wrap: wrap; gap: 8px } .imp-row .btn { min-height: 44px }
+.imp select, .imp input[type=number] { font: inherit; font-size: 16px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 44px }
+.ti-row { display: flex; flex-wrap: wrap; gap: 12px } .ti-row input[type=number] { width: 7em }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0 }
 .imp label { display: block; font-weight: 600; margin: 12px 0 4px }
 .imp input[type=url], .imp input[type=text], .imp textarea { width: 100%; box-sizing: border-box; font: inherit; color: var(--ink); background: var(--surface);
   border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px }
@@ -205,7 +208,8 @@ textarea { width: 100%; min-height: 60px }
     </div>
     <details class="filters" id="filters"><summary>Filter <span class="n" id="filterN"></span></summary><div id="dims"></div></details>
     <div class="meta-row"><span id="count"></span><button class="btn" id="reset" type="button">Filter zurücksetzen</button></div>
-    <div class="imp-row"><button class="btn" id="impOpen" type="button"><span aria-hidden="true">＋ </span>Rezept aus Instagram hinzufügen</button></div>
+    <div class="imp-row"><button class="btn" id="impOpen" type="button"><span aria-hidden="true">＋ </span>Rezept aus Instagram hinzufügen</button>
+      <button class="btn" id="mcOpen" type="button"><span aria-hidden="true">＋ </span>Rezept aus Mr. Cook hinzufügen</button></div>
     <main class="grid" id="grid" aria-live="polite"></main>
     <button class="btn more" id="more" type="button" hidden>Mehr anzeigen</button>
   </section>
@@ -251,7 +255,8 @@ const BOOK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-
 const WIKI = '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="17" text-anchor="middle" font-size="15" font-weight="700" font-family="Georgia,serif" fill="currentColor">W</text></svg>';
 const BLOG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const SPOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="7" rx="4" ry="5"/><path d="M12 12v9"/></svg>';
-const SRC = {instagram: ["ig", IG, "Instagram"], kochbuch: ["book", BOOK, "Kochbuch „Weird Times Dining“"], wikibooks: ["sb wiki", WIKI, "Wikibooks"],
+const HAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14a4 4 0 0 1-.6-7.95A5 5 0 0 1 12 3a5 5 0 0 1 5.6 3.05A4 4 0 0 1 17 14"/><path d="M7 14v6h10v-6"/><path d="M7 17h10"/></svg>';
+const SRC = {mrcook: ["sb mc", HAT, "Mr. Cook"], instagram: ["ig", IG, "Instagram"], kochbuch: ["book", BOOK, "Kochbuch „Weird Times Dining“"], wikibooks: ["sb wiki", WIKI, "Wikibooks"],
   blog: ["sb blog", BLOG, "Food-Blog"], gutekueche: ["sb gk", SPOON, "gutekueche.at"]};
 const srcIcon = (k, size) => { const x = SRC[k]; if (!x) return "";
   return `<span class="${x[0]}" title="Quelle: ${x[2]}" role="img" aria-label="Quelle: ${x[2]}"${size ? ` style="display:inline-grid;vertical-align:middle;width:${size}px;height:${size}px"` : ""}>${x[1]}</span>`; };
@@ -267,7 +272,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const IMG = {};   // eingepackte Bilder (WebP, base64): Fotos unter r.im, KI-Bilder unter "ki:" + r.id (haben Vorrang)
 const kiOf = r => !!(r && IMG["ki:" + r.id]);
-const imgOf = r => { const k = kiOf(r) ? "ki:" + r.id : (r.im && IMG[r.im] ? r.im : null); return k ? "data:image/webp;base64," + IMG[k] : null; };
+const imgOf = r => { const k = kiOf(r) ? "ki:" + r.id : (r.im && IMG[r.im] ? r.im : null); return k ? (IMG[k].startsWith("data:") ? IMG[k] : "data:image/webp;base64," + IMG[k]) : null; };
 async function loadImgs() {
   try {
     const m = await fetch("bilder.json").then(x => x.ok ? x.json() : null); if (!m) return;
@@ -391,7 +396,7 @@ function openR(r) {
   const src = safeUrl(r.url);
   $("dlgbody").innerHTML = `
     <div class="dlg-head"><div><h2>${esc(r.t)}</h2>
-      <div class="credit">${r.src === "instagram" ? `${srcBadge(r, 20)} von ${esc(r.by)} · ` : r.src === "kochbuch" ? `${srcBadge(r, 20)} Kochbuch „Weird Times Dining“ · ` : (r.src === "blog" || r.src === "gutekueche") && r.by ? `Rezept von ${esc(r.by)} · ` : ""}
+      <div class="credit">${r.src === "instagram" ? `${srcBadge(r, 20)} von ${esc(r.by)} · ` : r.src === "kochbuch" ? `${srcBadge(r, 20)} Kochbuch „Weird Times Dining“ · ` : r.src === "mrcook" ? `${srcBadge(r, 20)} Aus deiner Mr.-Cook-Sammlung · ` : (r.src === "blog" || r.src === "gutekueche") && r.by ? `Rezept von ${esc(r.by)} · ` : ""}
       ${src ? `<a href="${esc(src)}" target="_blank" rel="noopener">${r.src === "instagram" ? "Video auf Instagram ansehen" : "Originalrezept"}</a> · ` : ""}${esc(r.lic)}</div></div>
       <div class="row-btns" style="flex:none">${r.st.length ? `<button class="btn primary" type="button" id="cookT">Kochen</button>` : ""}<button class="btn" type="button" id="pickT">${picks.includes(r.id) ? "In der Auswahl ✓" : "Zur Auswahl"}</button>
       <button class="btn" type="button" id="close">Schließen</button></div></div>
@@ -407,7 +412,7 @@ function openR(r) {
     ${r.n ? `<div class="box"><h3>Je Portion ${r.sv ? `(${esc(r.svt || r.sv + " Portionen")})` : ""}</h3><div class="nut">
       <div><b>${r.n[0]}</b><span>kcal</span></div><div><b>${r.n[1]} g</b><span>Protein</span></div>
       <div><b>${r.n[2]} g</b><span>Kohlenhydrate</span></div><div><b>${r.n[3]} g</b><span>Fett</span></div></div>
-      <p class="note">${r.nest ? "Grob geschätzt beim Import, nicht nachgerechnet." : `Berechnet aus den Zutaten (USDA-Nährwerte), ${Math.round(r.n[5] * 100)} % der Zutatenmenge erfasst${r.n[6] ? ` · ca. ${r.n[6].toFixed(2).replace(".", ",")} € je Portion` : ""}.`}</p></div>` : ""}
+      <p class="note">${r.nsrc ? `Angaben aus ${esc(r.nsrc)}, nicht nachgerechnet.` : r.nest ? "Grob geschätzt beim Import, nicht nachgerechnet." : `Berechnet aus den Zutaten (USDA-Nährwerte), ${Math.round(r.n[5] * 100)} % der Zutatenmenge erfasst${r.n[6] ? ` · ca. ${r.n[6].toFixed(2).replace(".", ",")} € je Portion` : ""}.`}</p></div>` : ""}
     <div class="cols">
       <div class="box"><h3>Zutaten</h3>
         ${r.sv && r.ing.length ? `<div class="persons" role="group" aria-label="Portionen umrechnen" style="margin-top:8px">
@@ -524,7 +529,7 @@ const THEMES = [["alle","Alles"],["filter","Wie im Katalog gefiltert"],["aufwand
   ["ernaehrungsform:vegetarisch+gang:hauptgericht","Vegetarische Hauptgerichte"],["ernaehrungsform:vegan+aufwand:schnell","Vegan & schnell"],["ernaehrungsform:laktosefrei","Laktosefrei"],["ernaehrungsform:laktosefrei+gang:hauptgericht","Laktosefreie Hauptgerichte"],
   ["gerichtart:braten","Braten"],["gerichtart:braten+ernaehrungsform:vegan","Vegane Braten"],["gang:rad_snack","Radfahren: unterwegs"],["kosten:guenstig","Günstig"],
   ["gang:hauptgericht","Hauptgericht"],["gang:suppe","Suppe"],["gang:dessert","Dessert"],["gang:gebaeck","Gebäck & Kuchen"],
-  ["kueche:italienisch","Italienisch"],["kueche:asiatisch","Asiatisch"],["kueche:indisch","Indisch"],["quelle:instagram","Aus Instagram"],["quelle:kochbuch","Aus dem Kochbuch"],["quelle:blog","Von Food-Blogs"],["quelle:gutekueche","Von gutekueche.at"]];
+  ["kueche:italienisch","Italienisch"],["kueche:asiatisch","Asiatisch"],["kueche:indisch","Indisch"],["quelle:instagram","Aus Instagram"],["quelle:mrcook","Aus Mr. Cook"],["quelle:kochbuch","Aus dem Kochbuch"],["quelle:blog","Von Food-Blogs"],["quelle:gutekueche","Von gutekueche.at"]];
 let deck = [], pos = 0, hist = [];
 function initSwipe() {
   $("theme").innerHTML = THEMES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("");
@@ -714,12 +719,13 @@ function similar(t) {
 }
 function toR(d) {
   const r = {...d}; r.ing = (d.ing || []).map(i => Array.isArray(i) ? i : JSON.parse(i)); r.st = (d.st || []).map(x => [x, ""]);
-  r.sp = []; r.img = null; r.status = null;
+  r.sp = d.spj ? JSON.parse(d.spj) : []; r.img = null; r.status = null;
+  if (d.kib && String(d.kib).startsWith("data:image/")) IMG["ki:" + d.id] = d.kib;   // eigenes KI-Bild aus dem Import
   r._s = (r.t + " " + r.ing.map(i => i[0]).join(" ")).toLowerCase(); return r;
 }
 function mergeImp() {
   if (!R.length) { setTimeout(mergeImp, 400); return; }
-  L["quelle:import"] = "Selbst importiert";
+  L["quelle:import"] = "Selbst importiert"; L["quelle:mrcook"] = "Aus Mr. Cook";
   R = R.filter(r => !r.imp).concat(Object.values(IMP).filter(d => d && d.t).map(toR));
   buildDims(); render();
 }
@@ -912,5 +918,6 @@ openR = function (r) {
 <script src="saison.js"></script>
 <script src="kuehlschrank.js"></script>
 <script src="kochen.js"></script>
+<script src="rezeptimport.js"></script>
 </body>
 </html>
