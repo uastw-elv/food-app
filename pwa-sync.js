@@ -31,6 +31,52 @@
     : r.status === 404 ? "Repo nicht gefunden, oder der Schlüssel hat keinen Zugriff darauf."
     : `GitHub antwortet mit Fehler ${r.status}.`;
 
+  /* ---------- Gemeinsame Haushaltsdaten ----------
+     Diese localStorage-Schlüssel gelten für den ganzen Haushalt. Sie laufen über die Sammlung „geteilt“
+     (ein Dokument je Schlüssel, neuester Stand gewinnt) und damit über denselben Abgleich wie die Bewertungen.
+     Alles andere bleibt nur auf diesem iPhone: Kalorienziel, Gewicht und Trainingstage (wp-settings), Filter,
+     Ansicht, Startseite. Persönliche Daten wie ein späterer Kalorienzähler kommen einfach NICHT in diese Liste. */
+  const SHARED = { "rk-colls": "Sammlungen", "rk-picks": "Einkauf", "rk-checked": "Einkauf", "rk-persons": "Einkauf",
+    "rk-perdish": "Einkauf", "wp-plan": "Wochenplan", "wp-notes": "Wochenplan", "wp-checked": "Wochenplan", "kb-items": "Kühlschrank" };
+  const SHC = "geteilt";
+  const proto = Storage.prototype, oSet = proto.setItem, oDel = proto.removeItem;
+  const raw = k => { try { return localStorage.getItem(k) } catch (e) { return null } };
+  let shared = null, applying = false, shownAt = Date.now(), tQ = null;
+  const pend = new Set();
+  const dbP = window.claude && window.claude.use ? window.claude.use("db") : Promise.resolve(null);
+  const queue = k => { pend.add(k); clearTimeout(tQ); tQ = setTimeout(flush, 400); };
+  async function flush() {
+    const db = await dbP; if (!db || !shared) return;
+    for (const k of [...pend]) { pend.delete(k); const v = raw(k), cur = shared[k] ? shared[k].v : undefined;
+      if (cur === v || (cur == null && v == null && k in shared)) continue;
+      db.collection(SHC).doc(k).set({ v }); }
+  }
+  proto.setItem = function (k, v) { oSet.call(this, k, v); if (this === localStorage && k in SHARED && !applying) queue(k); };
+  proto.removeItem = function (k) { oDel.call(this, k); if (this === localStorage && k in SHARED && !applying) queue(k); };
+  function announce(keys) {
+    const what = [...new Set(keys.map(k => SHARED[k]))].join(", ");
+    const busy = document.querySelector("dialog[open]") || (document.activeElement && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
+    if (Date.now() - shownAt < 5000 && !busy) { location.reload(); return; } // App gerade geöffnet: gleich neu laden
+    let bar = document.querySelector(".pwa-shared");
+    if (!bar) { bar = document.createElement("div"); bar.className = "pwa-update pwa-shared"; bar.setAttribute("role", "status");
+      bar.innerHTML = `<span></span><button class="btn primary" type="button">Aktualisieren</button>`;
+      bar.querySelector("button").onclick = () => location.reload(); document.body.appendChild(bar); }
+    bar.querySelector("span").textContent = `Das andere iPhone hat etwas geändert: ${what}.`;
+  }
+  dbP.then(db => { if (!db) return; db.collection(SHC).onSnapshot(snap => {
+    const first = !shared; shared = {}; snap.docs.forEach(d => shared[d.id] = d.data() || {});
+    const changed = [];
+    for (const k in SHARED) {
+      if (!(k in shared)) { if (first && raw(k) != null) queue(k); continue; } // erster Start: bisherige Daten übernehmen
+      const v = shared[k].v == null ? null : String(shared[k].v);
+      if (raw(k) === v || pend.has(k)) continue;
+      applying = true; try { v == null ? localStorage.removeItem(k) : localStorage.setItem(k, v) } catch (e) {} applying = false;
+      changed.push(k);
+    }
+    if (changed.length) announce(changed);
+  }); }).catch(() => {});
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") shownAt = Date.now(); });
+
   /* ---------- Abgleich ---------- */
   let state = { kind: conf() ? "idle" : "off", msg: "", at: LS.get("rk-sync-at") };
   const setState = (kind, msg) => { state = { kind, msg: msg || "", at: kind === "ok" ? new Date().toISOString() : state.at };
@@ -176,7 +222,8 @@
     dlg.className = "pwa-sydlg"; dlg.setAttribute("aria-labelledby", "syH");
     dlg.innerHTML = `<form method="dialog" class="dlg" novalidate>
       <div class="dlg-head"><h2 id="syH">Gemeinsam speichern</h2><button class="btn" type="button" id="syClose">Schließen</button></div>
-      <p style="margin:0">Damit siehst du auf allen verbundenen iPhones dieselben Bewertungen, Kommentare, Rezept-Status und importierten Rezepte. Einmal pro iPhone verbinden, danach gleicht die App alles von selbst ab.</p>
+      <p style="margin:0">Damit habt ihr auf allen verbundenen iPhones dieselben Bewertungen, Rezept-Status, Importe, Sammlungen, denselben Wochenplan, dieselbe Einkaufsliste und denselben Kühlschrank. Einmal pro iPhone verbinden, danach gleicht die App alles von selbst ab.</p>
+      <p class="note">Bleibt nur auf diesem iPhone: Kalorienziel, Gewicht, Trainingstage, Filter und Ansicht.</p>
 
       <div id="syOn" hidden>
         <p id="syStatus" class="note" role="status" aria-live="polite"></p>
