@@ -1,4 +1,4 @@
-/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: c9df0339b990
+/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: b41d65879cf7
    Alle App-Dateien werden beim Installieren geladen (offline nutzbar). Jede Datei hat einen Inhalts-Hash,
    bei Updates werden nur geänderte Dateien neu geladen. */
 const FILES = {
@@ -37,7 +37,7 @@ const FILES = {
  "ki_F03.json": "01ccc350643b",
  "kochen.js": "b5d41259a797",
  "kuehlschrank.js": "b04121ba712b",
- "layout.js": "d2d1e0ec4aa3",
+ "layout.js": "e8f83c72d20d",
  "manifest.webmanifest": "803ed8643b3c",
  "pwa-sync.js": "045c9b039292",
  "pwa.css": "2a5f270986d6",
