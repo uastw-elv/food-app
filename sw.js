@@ -1,9 +1,10 @@
-/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: 0b649d511200
+/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: b7f94086910e
    Alle App-Dateien werden beim Installieren geladen (offline nutzbar). Jede Datei hat einen Inhalts-Hash,
    bei Updates werden nur geänderte Dateien neu geladen. */
 const FILES = {
  "apple-touch-icon.png": "54757c14fb64",
  "bilder.json": "69a26eca8250",
+ "favoriten.js": "7b09938795bd",
  "fonts/BricolageGrotesque-latin-ext.woff2": "1d04719f1325",
  "fonts/BricolageGrotesque-latin.woff2": "85f55a58a31e",
  "fonts/Inter-latin-ext.woff2": "a28eb6d3ccb5",
@@ -13,7 +14,7 @@ const FILES = {
  "icon-512.png": "5d58c1be9a93",
  "icon-maskable-512.png": "531d81c336ed",
  "igliste.json": "8c82bcdc3b05",
- "index.html": "a05325326098",
+ "index.html": "a18b01856cfc",
  "ki_B00.json": "4ce25751ac71",
  "ki_B01.json": "f586083b95ee",
  "ki_B02.json": "56d0f253a7e5",
@@ -34,7 +35,7 @@ const FILES = {
  "ki_F03.json": "01ccc350643b",
  "kochen.js": "b5d41259a797",
  "kuehlschrank.js": "b04121ba712b",
- "layout.js": "57013aa7bcc1",
+ "layout.js": "6d6ef7e64555",
  "manifest.webmanifest": "803ed8643b3c",
  "pwa-sync.js": "43f479043349",
  "pwa.css": "2a5f270986d6",
