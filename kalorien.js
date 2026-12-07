@@ -5,7 +5,7 @@
    nur die Kalorienzahl, Sport (erhöht das Tagesziel).
    Nutzt globale Helfer aus index.html: R, esc, openR, showTab. Liest wp-settings und wp-plan (nur lesen).
    Schnittstelle für andere Module: window.KZ.add(eintrag), window.KZ.addRecipe(id, portionen),
-   Ereignis document "rezept-gekocht" {detail: {id, f}} bietet das Eintragen an. */
+   Ereignis document "rezept-gekocht" {detail: {id, f, date, s}} bietet das Eintragen an. */
 (() => {
 "use strict";
 const d = document, g = id => d.getElementById(id);
@@ -385,9 +385,16 @@ function setHtml(T) {
 function recipes() { try { return R } catch (e) { return [] } }
 function byId(id) { return recipes().find(r => r.id === id); }
 function planToday() {
+  const iso = today(), out = [];
+  // Kalender-Thread: Plan kann auch für eine andere Woche gelten, daher über das Datum fragen
+  if (window.WP && typeof window.WP.plannedOn === "function") {
+    try { for (const m of window.WP.plannedOn(iso) || []) { if (!m || m.out) continue; const r = byId(m.id); if (r && r.n) out.push({s: m.s, r, f: m.f || 1}); } } catch (e) {}
+    return out;
+  }
   const p = load("wp-plan", null); if (!p || !Array.isArray(p.days)) return [];
-  const dd = p.days[(new Date().getDay() + 6) % 7] || {}, out = [];
-  for (const [s, m] of Object.entries(dd)) { if (!m || m.out) continue; const r = byId(m.id); if (r && r.n) out.push({s: s === "sn" ? "sn" : s, r, f: m.f || 1}); }
+  let i = (new Date().getDay() + 6) % 7;
+  if (p.start) { i = Math.round((dateOf(iso) - dateOf(p.start)) / 864e5); if (i < 0 || i > 6) return []; }
+  for (const [s, m] of Object.entries(p.days[i] || {})) { if (!m || m.out) continue; const r = byId(m.id); if (r && r.n) out.push({s, r, f: m.f || 1}); }
   return out;
 }
 
@@ -682,7 +689,8 @@ window.KZ = {
 d.addEventListener("rezept-gekocht", e => {
   const x = e.detail || {}, r = byId(x.id); if (!r || !r.n) return;
   toast(`„${r.t}“ gekocht. Eine Portion in deinen Kalorienzähler eintragen?`, "Eintragen", () => {
-    add(recipeEntry(r, 1, slotNow()), today()); toast(`Eingetragen (${fmt(r.n[0])} kcal). Menge im Kalorienzähler änderbar.`); });
+    const k = /^\d{4}-\d{2}-\d{2}$/.test(x.date || "") && x.date <= today() ? x.date : today();
+    add(recipeEntry(r, 1, SLOT[x.s] && x.s !== "sp" ? x.s : slotNow()), k); toast(`Eingetragen (${fmt(r.n[0])} kcal). Menge im Kalorienzähler änderbar.`); });
 });
 
 function init() {
