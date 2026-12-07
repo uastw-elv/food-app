@@ -104,9 +104,9 @@
   }
   const go = d => { const n = i + d; if (n < 0) return; if (n >= R.st.length) { closeCook(dlg.querySelector("#ckNext")); return; } i = n; draw(true); };
 
-  window.startCook = (r, factor) => {
+  window.startCook = (r, factor, step) => {
     if (!r || !r.st || !r.st.length) return;
-    R = r; f = factor || 1; i = 0;
+    R = r; f = factor || 1; i = Math.max(0, Math.min(r.st.length - 1, +step || 0));
     const ing = r.ing.filter(x => x[1] !== "o").map(x => `<li>${esc(typeof scaleRaw === "function" ? scaleRaw(x[0], f) : x[0])}</li>`).join("");
     const opt = r.ing.filter(x => x[1] === "o").map(x => `<li>${esc(typeof scaleRaw === "function" ? scaleRaw(x[0], f) : x[0])}</li>`).join("");
     const ppl = r.sv ? Math.round(r.sv * f) : 0;
