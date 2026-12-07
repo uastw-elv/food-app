@@ -145,7 +145,7 @@ function engine(ctx) {
       if (!hit && !key) hit = textHit(i[0], items);
       if (!hit && key && !V[key]) hit = textHit(key, items);
       if (i[1] === "o") { if (hit) opt.push(label); continue; }
-      if (hit) { have.set(label, i[0]); used.add(hit); continue; }
+      if (hit) { have.set(label, i[0]); used.add(items.includes(hit) ? hit : (items.find(n => (COVERS[n] || []).includes(hit)) || hit)); continue; }   // Eigelb zählt als „Ei“
       if (isPantry) { pantry.push(label); continue; }
       if (i[1] === "v" && !o.vorrat) { need.set(label, i[0]); continue; }
       need.set(label, i[0]);
@@ -229,12 +229,20 @@ const css = `
 .kb-have { display: flex; flex-wrap: wrap; gap: 6px; min-height: 0 }
 .kb-have .chip { min-height: 36px; display: inline-flex; align-items: center; gap: 4px; background: var(--accent-soft); color: var(--ink); border-color: var(--accent) }
 .kb-have .chip .x { font-size: 16px; line-height: 1; color: var(--muted) }
-.kb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 6px }
-.kb-tile { display: grid; justify-items: center; gap: 2px; padding: 8px 4px 6px; min-height: 64px; border: 1px solid var(--line); border-radius: 12px;
-  background: var(--surface); color: var(--ink); font: 500 12.5px/1.2 var(--body); cursor: pointer; text-align: center; overflow-wrap: break-word; hyphens: manual; min-width: 0 }
-.kb-tile .e { font-size: 24px; line-height: 1.1 }
-.kb-tile[aria-pressed=true] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
-.kb-tile[aria-pressed=true]::after { content: "✓"; font-size: 11px; font-weight: 700 }
+.kb-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr)); gap: 10px 4px }
+/* runde Zutaten-Kacheln: Kreis mit Symbol, Name darunter, gewählt = grüner Ring + Haken */
+.kb-tile { all: unset; box-sizing: border-box; display: grid; justify-items: center; align-content: start; gap: 5px; padding: 2px 2px 4px; min-width: 0;
+  color: var(--ink); font: 500 12.5px/1.2 var(--body); cursor: pointer; text-align: center; overflow-wrap: break-word; hyphens: manual; border-radius: 12px; -webkit-tap-highlight-color: transparent }
+.kb-tile .e { position: relative; width: 60px; height: 60px; border-radius: 50%; display: grid; place-items: center; font-size: 30px; line-height: 1;
+  background: var(--surface); border: 1px solid var(--line); box-shadow: 0 1px 2px rgb(0 0 0 / .06); transition: transform .12s }
+.kb-tile:active .e { transform: scale(.94) }
+.kb-tile[aria-pressed=true] .e { background: var(--accent-soft); border: 3px solid var(--accent) }
+.kb-tile[aria-pressed=true] .e::after { content: "✓"; position: absolute; right: -4px; top: -4px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); color: var(--accent-ink); font: 700 13px/22px var(--body); text-align: center; box-shadow: 0 0 0 2px var(--surface) }
+.kb-tile[aria-pressed=true] .l { font-weight: 700 }
+.kb-tile:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.kb-tile.more .e { font-size: 22px; color: var(--accent); border-style: dashed; border-color: var(--accent) }
+@media (prefers-reduced-motion: reduce) { .kb-tile .e { transition: none } .kb-tile:active .e { transform: none } }
 .kb-shelf summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 6px; list-style: none }
 .kb-shelf summary::-webkit-details-marker { display: none }
 .kb-shelf summary::before { content: ""; width: 8px; height: 8px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(-45deg); margin-right: 4px; flex: none }
@@ -273,8 +281,35 @@ details.kb-optbox[open] > summary::after { transform: rotate(-135deg); margin-to
 .kb-thumbs { display: flex; gap: 6px; flex-wrap: wrap }
 .kb-thumbs img { width: 64px; height: 64px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line) }
 .kb-err { color: var(--bad) }
-.kb-jump { min-height: 44px }
-@media (min-width: 900px) { .kb-jump { display: none } }
+.kb-haveh { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 6px; min-height: 44px }
+.kb-clear { min-height: 40px; padding: 6px 12px; font-size: 13.5px }
+.kb-photonote { font-size: 13px; margin: 0 }
+/* Handy: Zutaten und Rezepte als zwei Ansichten, umschaltbar oben und über den schwebenden Knopf */
+.kb-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; border-radius: 14px; background: var(--line); margin-bottom: 12px }
+.kb-seg button { all: unset; box-sizing: border-box; min-height: 44px; border-radius: 10px; text-align: center; font: 600 15px var(--body); color: var(--ink); cursor: pointer; padding: 0 8px }
+.kb-seg button[aria-pressed=true] { background: var(--surface); box-shadow: 0 1px 3px rgb(0 0 0 / .12) }
+.kb-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.kb-seg .c { font-weight: 500 }
+.kb-jump { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(70px + env(safe-area-inset-bottom, 0px)); z-index: 30;
+  min-height: 50px; padding: 0 22px; border-radius: 99px; box-shadow: 0 6px 18px rgb(0 0 0 / .22); white-space: nowrap; max-width: calc(100vw - 32px);
+  overflow: hidden; text-overflow: ellipsis; font-size: 16px }
+#v-kuehl[data-view=pick] .kb-left { padding-bottom: 70px }
+@media (max-width: 899px) {
+  #v-kuehl[data-view=pick] .kb-resp { display: none }
+  #v-kuehl[data-view=res] .kb-left, #v-kuehl[data-view=res] .kb-jump { display: none }
+}
+@media (min-width: 900px) { .kb-jump, .kb-seg { display: none } }
+/* Karte auf der Rezepte-Seite */
+.kb-teaser { background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 0 12px; margin: 4px 0 14px; display: grid; gap: 10px; min-width: 0 }
+.kb-teaser[hidden] { display: none }
+.kb-teaser h2 { font-size: 1.3rem; line-height: 1.15; margin: 0; padding: 0 16px }
+.kb-teaser .note { margin: 2px 0 0; padding: 0 16px }
+.kb-trow { display: grid; grid-auto-flow: column; grid-auto-columns: 72px; gap: 4px; overflow-x: auto; padding: 4px 16px 2px; scroll-snap-type: x proximity;
+  scroll-padding: 0 16px; scrollbar-width: none; overscroll-behavior-x: contain }
+.kb-trow::-webkit-scrollbar { display: none }
+.kb-trow .kb-tile { scroll-snap-align: start }
+.kb-tgo { margin: 0 16px; min-height: 48px; justify-self: stretch }
+.kb-tgo[hidden] { display: none }
 .kb-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 .kb-dlbox { margin: 10px 0; padding: 10px 12px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 8px; font-size: 14px }
 .kb-dlbox b.m { color: var(--warn) }
@@ -301,12 +336,17 @@ function mount() {
     const tabs = doc.querySelector(".tabs"); tabs.insertBefore(b, tabs.querySelector('[data-tab="liste"]'));
   }
   const st = doc.createElement("style"); st.textContent = css; doc.head.appendChild(st);
+  // Ansage-Bereich außerhalb des Reiters, damit auch Kacheln auf der Rezepte-Seite angesagt werden
+  if (!g("kbLive")) { const lv = doc.createElement("p"); lv.className = "kb-sr"; lv.id = "kbLive"; lv.setAttribute("aria-live", "polite"); doc.body.appendChild(lv); }
   sec.innerHTML = `
-  <p class="kb-sr" aria-live="polite" id="kbLive"></p>
+  <div class="kb-seg" role="group" aria-label="Ansicht">
+    <button type="button" id="kbSegPick" aria-pressed="true" aria-controls="kbLeft">Zutaten <span class="c" id="kbSegPickN"></span></button>
+    <button type="button" id="kbSegRes" aria-pressed="false" aria-controls="kbResP">Rezepte <span class="c" id="kbSegResN"></span></button>
+  </div>
   <div class="kb-grid">
-    <div class="kb-left">
+    <div class="kb-left" id="kbLeft">
       <div class="panel">
-        <div class="dlg-head"><h2>Was hast du da?</h2><button class="btn" type="button" id="kbClear" hidden>Alles entfernen</button></div>
+        <h2>Was hast du da?</h2>
         <div class="kb-actions">
           <button class="btn primary" type="button" id="kbCam"><span aria-hidden="true">📷 </span>Kühlschrank fotografieren</button>
           <button class="btn" type="button" id="kbLib">Foto auswählen</button>
@@ -320,13 +360,13 @@ function mount() {
           <span class="note" id="kbQHint">Antippen fügt hinzu, nochmal antippen entfernt.</span>
           <div class="kb-tiles" id="kbHits" role="group" aria-label="Suchtreffer"></div>
         </div>
-        <div><h3 style="font-size:1rem;margin-bottom:6px" id="kbHaveH">Im Kühlschrank <span class="note" id="kbHaveN"></span></h3>
+        <div><div class="kb-haveh"><h3 style="font-size:1rem;margin:0" id="kbHaveH">Im Kühlschrank <span class="note" id="kbHaveN"></span></h3><button class="btn kb-clear" type="button" id="kbClear" hidden>Alles entfernen</button></div>
           <div class="kb-have" id="kbHave" role="list" aria-labelledby="kbHaveH"></div></div>
         <button class="btn primary kb-jump" type="button" id="kbJump" hidden></button>
       </div>
       <div class="panel"><h2 style="font-size:1.1rem">Häufige Zutaten</h2><div id="kbShelves"></div></div>
     </div>
-    <div class="panel">
+    <div class="panel kb-resp" id="kbResP">
       <div class="dlg-head"><h2 id="kbResH" tabindex="-1">Das kannst du kochen</h2></div>
       <details class="kb-optbox"><summary>Einstellungen <span class="note">Grundvorrat, Gang, Ernährung</span></summary>
       <div class="kb-opts" id="kbOpts">
@@ -370,7 +410,9 @@ function wire() {
   g("kbLib").onclick = () => g("kbLibIn").click();
   g("kbCamIn").onchange = e => addPhotos(e.target.files, e.target);
   g("kbLibIn").onchange = e => addPhotos(e.target.files, e.target);
-  g("kbJump").onclick = () => { const h = g("kbResH"); h.scrollIntoView({block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"}); h.focus({preventScroll: true}); };
+  g("kbJump").onclick = () => setView("res", true);
+  g("kbSegPick").onclick = () => setView("pick");
+  g("kbSegRes").onclick = () => setView("res");
   g("kbRes").onclick = e => {
     const o = e.target.closest("[data-open]"), p = e.target.closest("[data-pick]"), m = e.target.closest("#kbMore");
     if (o) { const r = R.find(x => x.id === o.dataset.open); if (r) openR(r); }
@@ -386,18 +428,18 @@ function toggle(n, on) {
   const has = items.includes(n), want = on === undefined ? !has : on;
   if (want && !has) items.push(n); if (!want && has) items = items.filter(x => x !== n);
   if (want !== has) { saveItems(); say(`${short(n)} ${want ? "hinzugefügt" : "entfernt"}. ${items.length} Zutaten.`); }
-  doc.querySelectorAll("#v-kuehl [data-n]").forEach(b => { if (b.dataset.n === n) b.setAttribute("aria-pressed", items.includes(n)); });
-  renderHave(); shownN = 20; renderRes();
+  doc.querySelectorAll(".kb-tile[data-n]").forEach(b => { if (b.dataset.n === n) b.setAttribute("aria-pressed", items.includes(n)); });
+  renderHave(); shownN = 20; if (!g("v-kuehl").hidden) renderRes(); teaserCount();
 }
 // weiche Trennstellen für lange Kachelnamen (Wortfugen)
 const shy = t => H(t).replace(/(zwiebel|sahne|käse|kartoffel|fleisch|brust|hackfleisch|schinken|bohnen|erbsen|nüsse|kerne|mehl|flocken|salat|sellerie|kohl|beere|pilze|gnons)$/i, "&shy;$1").replace(/^(Champi)(gnons)$/, "$1&shy;$2");
-const tile = n => `<button type="button" class="kb-tile" data-n="${H(n)}" aria-pressed="${items.includes(n)}" aria-label="${H(short(n))}"><span class="e" aria-hidden="true">${iconOf(n)}</span><span aria-hidden="true">${shy(short(n))}</span></button>`;
+const tile = n => `<button type="button" class="kb-tile" data-n="${H(n)}" aria-pressed="${items.includes(n)}" aria-label="${H(short(n))}"><span class="e" aria-hidden="true">${iconOf(n)}</span><span class="l" aria-hidden="true">${shy(short(n))}</span></button>`;
 function renderHits() {
   const q = g("kbQ").value.trim(); if (!q) { g("kbHits").innerHTML = ""; return; }
   const hs = eng().search(q, 12);
   const free = eng().resolve(q);
   g("kbHits").innerHTML = hs.map(tile).join("") + (free && !hs.includes(free) && !eng().V[free] ?
-    `<button type="button" class="kb-tile" data-n="${H(free)}" aria-pressed="${items.includes(free)}"><span class="e" aria-hidden="true">＋</span>„${H(free)}“ hinzufügen</button>` : "");
+    `<button type="button" class="kb-tile more" data-n="${H(free)}" aria-pressed="${items.includes(free)}"><span class="e" aria-hidden="true">＋</span><span class="l">„${H(free)}“ hinzufügen</span></button>` : "");
 }
 function renderShelves() {
   const T = eng().tiles(), cnt = lab => (T.find(x => x[0] === lab) || [0, []])[1].filter(n => items.includes(n)).length;
@@ -409,10 +451,11 @@ function renderShelves() {
 }
 function renderHave() {
   g("kbHave").innerHTML = items.length ? items.map(n => `<span role="listitem"><button type="button" class="chip" data-rm="${H(n)}" aria-label="${H(short(n))} entfernen"><span aria-hidden="true">${iconOf(n)}</span>${H(short(n))}<span class="x" aria-hidden="true">×</span></button></span>`).join("")
-    : `<p class="note" style="margin:0">Noch leer. Tippe unten auf Zutaten, such oben oder fotografiere deinen Kühlschrank.</p>`;
+    : `<p class="note" style="margin:0">Noch leer. Tippe unten auf Zutaten${isLocal() ? " oder such oben" : ", such oben oder fotografiere deinen Kühlschrank"}.</p>`;
   g("kbHaveN").textContent = items.length ? `(${items.length})` : "";
   g("kbClear").hidden = !items.length;
   const n = g("kbN"); if (n) n.textContent = items.length ? `(${items.length})` : "";
+  if (g("kbSegPickN")) g("kbSegPickN").textContent = items.length ? `(${items.length})` : "";
   if (g("kbShelves")) g("kbShelves").querySelectorAll("[data-c]").forEach(s => {
     const c = [...s.closest("details").querySelectorAll("[data-n]")].filter(b => items.includes(b.dataset.n)).length; s.textContent = c ? `(${c} gewählt)` : ""; });
 }
@@ -420,9 +463,10 @@ const list = xs => xs.map(x => H(short(x))).join(", ");
 function renderRes() {
   const box = g("kbRes"); if (!box) return;
   if (typeof R === "undefined" || !R.length) { box.innerHTML = `<p class="note">Rezepte werden geladen …</p>`; return; }
-  if (!items.length) { if (g("kbJump")) g("kbJump").hidden = true; box.innerHTML = `<p class="note">Sobald du Zutaten angibst, erscheinen hier passende Rezepte. Ganz oben die, für die dir am wenigsten fehlt.</p>`; return; }
+  if (!items.length) { if (g("kbJump")) g("kbJump").hidden = true; g("kbSegResN").textContent = ""; box.innerHTML = `<p class="note">Sobald du Zutaten angibst, erscheinen hier passende Rezepte. Ganz oben die, für die dir am wenigsten fehlt.</p>`; return; }
   const res = eng().suggest(items, O);
-  const j = g("kbJump"); if (j) { j.hidden = !items.length; j.textContent = res.length ? `${res.length} passende Rezepte anzeigen` : "Keine passenden Rezepte, Filter ansehen"; }
+  const j = g("kbJump"); if (j) { j.hidden = !items.length; j.textContent = res.length ? `${res.length} passende Rezepte ansehen` : "Keine passenden Rezepte, Einstellungen ansehen"; }
+  g("kbSegResN").textContent = `(${res.length})`;
   if (!res.length) { box.innerHTML = `<p class="note">Nichts gefunden. Lass mehr fehlende Zutaten zu, nimm Filter heraus oder gib mehr Zutaten an.</p>`; say("Keine passenden Rezepte."); return; }
   let html = `<p class="note" style="margin:0">${res.length} Rezepte passen${O.vorrat ? ", Grundvorrat mitgerechnet" : ""}.</p>`;
   const lab = k => k == 0 ? "Alles da" : k == 1 ? "Es fehlt 1 Zutat" : `Es fehlen ${k} Zutaten`;
@@ -449,6 +493,68 @@ function cardHtml(a) {
     </div></article>`;
 }
 function renderAll() { renderHave(); renderShelves(); renderHits(); renderRes(); }
+
+/* Handy: Ansicht „Zutaten“ oder „Rezepte“ */
+function setView(v, focus) {
+  const sec = g("v-kuehl"); sec.dataset.view = v;
+  g("kbSegPick").setAttribute("aria-pressed", v === "pick"); g("kbSegRes").setAttribute("aria-pressed", v === "res");
+  if (v === "res") renderRes();
+  if (matchMedia("(max-width: 899px)").matches) root.scrollTo(0, 0);
+  if (focus) { const h = v === "res" ? g("kbResH") : g("kbQ"); if (h) h.focus({preventScroll: true}); }
+}
+function openKuehl(view) {
+  const b = doc.querySelector('.tabs [data-tab="kuehl"]'); if (!b) return;
+  pendingView = view; b.click();
+}
+let pendingView = null;
+
+/* Karte „Was hast du im Kühlschrank?“ oben auf der Rezepte-Seite */
+const TEASER = ["Hähnchenbrust", "Ei", "Nudeln", "Kartoffel", "Tomate", "Zucchini", "Paprika", "Champignons", "Rinderhackfleisch", "Lachs", "Reis",
+  "Spinat", "Brokkoli", "Tofu", "Linsen", "Feta (Schafskäse)", "Mozzarella", "Karotte"];
+const TEASER_MAX = 14;
+function teaserNames() {
+  const V = eng().V, seen = new Set(), out = [];
+  const add = n => { if (n && V[n] && !seen.has(n) && out.length < TEASER_MAX) { seen.add(n); out.push(n); } };
+  items.filter(n => V[n]).forEach(add);
+  // was gerade Saison hat zuerst (Gemüse, das in vielen Rezepten vorkommt)
+  const sz = typeof root.seasonNow === "function" ? root.seasonNow() : [];
+  sz.filter(n => V[n] && V[n].cat === "gemuese" && V[n].cnt >= 8 && !PANTRY.has(n) && !ALWAYS.has(n)).sort((a, b) => V[b].cnt - V[a].cnt).slice(0, 4).forEach(add);
+  TEASER.forEach(add);
+  return out;
+}
+function mountTeaser() {
+  const grid = g("grid"); if (!grid || g("kbTeaser")) return;
+  const s = doc.createElement("section"); s.className = "kb-teaser"; s.id = "kbTeaser"; s.setAttribute("aria-labelledby", "kbtH");
+  s.innerHTML = `<div><h2 id="kbtH">Was hast du im Kühlschrank?</h2><p class="note" id="kbtSub">Zutaten antippen, passende Rezepte finden</p></div>
+    <div class="kb-trow" id="kbtRow" role="group" aria-label="Zutaten aus dem Kühlschrank"></div>
+    <button class="btn primary kb-tgo" type="button" id="kbtGo" hidden></button>`;
+  grid.before(s);
+  g("kbtRow").onclick = e => { const b = e.target.closest(".kb-tile"); if (!b) return; if (b.dataset.more) { openKuehl("pick"); return; } toggle(b.dataset.n); };
+  g("kbtGo").onclick = () => openKuehl("res");
+  // bei Suche oder Filter weg, damit die Treffer oben stehen
+  const cnt = g("count"); if (cnt) new MutationObserver(teaserVis).observe(cnt, {childList: true, characterData: true, subtree: true});
+  renderTeaser();
+}
+function teaserVis() { const s = g("kbTeaser"), c = g("count"); if (s) s.hidden = !!(c && c.textContent.trim()); }
+function renderTeaser() {
+  const row = g("kbtRow"); if (!row) return;
+  if (typeof R === "undefined" || !R.length) return;
+  row.innerHTML = teaserNames().map(tile).join("") +
+    `<button type="button" class="kb-tile more" data-more="1"><span class="e" aria-hidden="true">＋</span><span class="l">Mehr Zutaten</span></button>`;
+  teaserVis(); teaserCount();
+}
+let tcT = 0;
+function teaserCount() {
+  clearTimeout(tcT); tcT = setTimeout(() => {
+    const b = g("kbtGo"); if (!b || typeof R === "undefined" || !R.length) return;
+    if (!items.length) { b.hidden = true; return; }
+    const n = eng().suggest(items, O).length;
+    b.hidden = false;
+    b.textContent = n ? `${n} passende Rezepte ansehen` : `Keine passenden Rezepte, Einstellungen ansehen`;
+    g("kbtSub").textContent = `${items.length} ${items.length === 1 ? "Zutat" : "Zutaten"} im Kühlschrank`;
+  }, 120);
+  if (!items.length && g("kbtSub")) g("kbtSub").textContent = "Zutaten antippen, passende Rezepte finden";
+}
 
 /* ---------- Foto ---------- */
 async function shrinkImg(file) {
@@ -546,18 +652,21 @@ function hookOpen() {
 function photoAvail() {
   if (!isLocal()) return;
   ["kbCam", "kbLib"].forEach(id => { const b = g(id); if (b) b.hidden = true; });
-  const p = doc.createElement("p"); p.className = "note"; p.style.margin = "0";
-  p.textContent = "Foto-Erkennung gibt es nur in der Claude-App.";
-  g("kbPhoto").before(p);
+  const ac = doc.querySelector("#v-kuehl .kb-actions"); if (ac) ac.hidden = true;
+  const p = doc.createElement("p"); p.className = "note kb-photonote";
+  p.textContent = "Kühlschrank fotografieren geht nur in der Claude-App.";
+  g("kbJump").before(p);
 }
 
 function init() {
   mount(); renderHave();
   (async () => { try { if (root.claude && !isLocal()) { sample = await root.claude.use("sample"); if (sample) sampleLim = await sample.limits().catch(() => null); } } catch (e) { sample = null } })();
-  const show = () => { if (!g("v-kuehl").hidden) { hookOpen(); renderAll(); } };
-  doc.addEventListener("tab-shown", e => { if (e.detail === "kuehl") show(); });
+  g("v-kuehl").dataset.view = "pick";
+  const show = () => { if (!g("v-kuehl").hidden) { hookOpen(); renderAll(); if (pendingView) { const v = pendingView; pendingView = null; setTimeout(() => setView(v, true), 30); } } };
+  doc.addEventListener("tab-shown", e => { if (e.detail === "kuehl") show(); if (e.detail === "katalog") renderTeaser(); });
+  mountTeaser(); doc.addEventListener("saison-ready", renderTeaser);
   doc.querySelector(".tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) setTimeout(show, 0); });
-  let tries = 0; const wait = setInterval(() => { if ((typeof R !== "undefined" && R.length) || ++tries > 120) { clearInterval(wait); E = null; hookOpen(); renderHave(); show(); } }, 250);
+  let tries = 0; const wait = setInterval(() => { if ((typeof R !== "undefined" && R.length) || ++tries > 120) { clearInterval(wait); E = null; hookOpen(); renderHave(); show(); renderTeaser(); } }, 250);
   photoAvail();
 }
 if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init); else init();

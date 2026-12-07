@@ -1,7 +1,7 @@
 /* Saisonkalender & Warenkunde (Österreich)
    Lädt saison.json, zeigt den Tab "Saison" (Monat wählen, Sorten mit Kurzinfo, "Wo steckt was?")
    und hängt an passende Rezepte das Tag "saison:jetzt" (Filter im Katalog, Wisch-Thema).
-   Öffentlich: window.inSeason(r, month), window.seasonScore(r, month), Event "saison-ready" auf document. */
+   Öffentlich: window.inSeason(r, month), window.seasonScore(r, month), window.seasonNow(month), Event "saison-ready" auf document. */
 (() => {
 const MON = ["", "Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
 const MON1 = ["", "J", "F", "M", "A", "M", "J", "J", "A", "S", "O", "N", "D"];
@@ -93,6 +93,8 @@ function seasonScore(r, m = month) {
   return reg.length ? reg.filter(it => avail(it, m)).length / reg.length : 0;
 }
 window.inSeason = inSeason; window.seasonScore = seasonScore;
+// Obst/Gemüse, das jetzt regional frisch oder als Lagerware da ist (DB-Namen), z. B. für die Kühlschrank-Karte
+window.seasonNow = (m = NOW) => SZ.filter(it => (it.c === "gemuese" || it.c === "obst") && regional(it) && avail(it, m)).map(it => it.n);
 
 const ranges = ms => {
   if (!ms.length) return "";
