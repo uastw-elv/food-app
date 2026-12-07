@@ -45,3 +45,13 @@ button, a, input, select, label, summary { touch-action: manipulation }
 .pwa-sydlg .btn { min-height: 44px }
 .pwa-sydlg .sy-err { color: var(--bad); font-weight: 600 }
 .pwa-sydlg #syStatus:empty { display: none }
+.pwa-sydlg #syOn, .pwa-sydlg #syOffBox, .pwa-sydlg details.sy-more[open] { display: grid; gap: 18px }
+.pwa-sydlg [hidden] { display: none !important }
+.pwa-sydlg #syMsg:empty, .pwa-sydlg #syShareMsg:empty, .pwa-sydlg #syMoreMsg:empty { display: none }
+.pwa-sydlg p { margin: 0 }
+.pwa-sydlg .sy-h3 { margin: 6px 0 -8px; font-size: 1.05rem }
+.pwa-sydlg .sy-ok { color: var(--accent); font-weight: 600 }
+.pwa-sydlg .sy-warn { color: var(--ink); background: var(--warn-soft); border-radius: 10px; padding: 10px 12px; font-size: 14px }
+.pwa-sydlg details.sy-more { border-top: 1px solid var(--line); padding-top: 4px }
+.pwa-sydlg details.sy-more > summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; cursor: pointer }
+.pwa-sydlg ol.steps a { font-weight: 600 }
