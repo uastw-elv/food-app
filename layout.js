@@ -20,12 +20,13 @@ const ICON = {
   filter: '<path d="M4 6h16M7 12h10M10 18h4"/>',
   back: '<path d="M15 5l-7 7 7 7"/>',
   x: '<path d="M6 6l12 12M18 6L6 18"/>',
-  chev: '<path d="M9 5l7 7-7 7"/>'
+  chev: '<path d="M9 5l7 7-7 7"/>',
+  kalorien: '<circle cx="12" cy="13" r="8"/><path d="M12 13l3-3M9 2h6"/>'
 };
 const svg = (k, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.mehr}</svg>`;
 // Hauptmenü unten; alle übrigen Reiter (auch künftige) landen automatisch unter „Mehr“
 const MAIN = [["katalog", "Rezepte"], ["wischen", "Wischen"], ["plan", "Wochenplan"], ["liste", "Einkauf"]];
-const TITLE = {katalog: "Rezepte", wischen: "Wischen", plan: "Wochenplan", kuehl: "Kühlschrank", liste: "Einkauf", saison: "Saison"};
+const TITLE = {katalog: "Rezepte", wischen: "Wischen", plan: "Wochenplan", kuehl: "Kühlschrank", liste: "Einkauf", saison: "Saison", kalorien: "Kalorienzähler"};
 const label = b => TITLE[b.dataset.tab] || b.textContent.replace(/\(\d+\)/, "").trim();
 
 const css = `
@@ -189,7 +190,7 @@ const openSheet = (s, from) => { opener = from || d.activeElement; s.showModal()
 const more = sheet("abMoreS", "Mehr");
 function fillMore() {
   const extra = [...d.querySelectorAll(".tabs [data-tab]")].filter(b => !MAIN.some(m => m[0] === b.dataset.tab));
-  const HINT = {kuehl: "Was ist da? Passende Rezepte finden", saison: "Obst und Gemüse, das gerade wächst"};
+  const HINT = {kuehl: "Was ist da? Passende Rezepte finden", saison: "Obst und Gemüse, das gerade wächst", kalorien: "Dein Tag, auch auswärts gegessen, nur für dich"};
   const row = (attr, ic, t, small, cur) => `<li><button type="button" ${attr}${cur ? ' aria-current="page"' : ""}><span class="ic">${svg(ic)}</span><span class="tx"><b>${t}</b>${small ? `<small>${small}</small>` : ""}</span><span class="go">${svg("chev", 18)}</span></button></li>`;
   const imp = [["impOpen", "Rezept aus Instagram", "Link und Beschreibung einfügen"], ["mcOpen", "Rezept aus Mr. Cook", "Text aus deiner Sammlung einfügen"]].filter(x => g(x[0]));
   const sb = d.querySelector(".pwa-syncbtn");
