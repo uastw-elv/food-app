@@ -1,4 +1,4 @@
-/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: b41d65879cf7
+/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: fe72181f3a66
    Alle App-Dateien werden beim Installieren geladen (offline nutzbar). Jede Datei hat einen Inhalts-Hash,
    bei Updates werden nur geänderte Dateien neu geladen. */
 const FILES = {
@@ -15,7 +15,7 @@ const FILES = {
  "icon-maskable-512.png": "531d81c336ed",
  "igliste.json": "8c82bcdc3b05",
  "index.html": "34cf72dff971",
- "kalender.js": "cabd8604d5c0",
+ "kalender.js": "c94a75b76b0f",
  "kalorien.js": "bef8e606d18c",
  "ki_B00.json": "4ce25751ac71",
  "ki_B01.json": "f586083b95ee",
@@ -39,13 +39,13 @@ const FILES = {
  "kuehlschrank.js": "b04121ba712b",
  "layout.js": "e8f83c72d20d",
  "manifest.webmanifest": "803ed8643b3c",
- "pwa-sync.js": "045c9b039292",
+ "pwa-sync.js": "0159524b5faa",
  "pwa.css": "2a5f270986d6",
  "pwa.js": "21269b5b7975",
  "rezepte.json": "3733f1f378e0",
  "saison.js": "82ed20e99344",
  "saison.json": "46de016868df",
- "wochenplan.js": "d4e847c8f143"
+ "wochenplan.js": "e204de192b17"
 };
 const APP = "rk-app", FONTS = "rk-fonts";
 const scope = () => self.registration.scope;

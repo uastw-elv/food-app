@@ -37,7 +37,7 @@
      Alles andere bleibt nur auf diesem iPhone: Kalorienziel, Gewicht und Trainingstage (wp-settings), Filter,
      Ansicht, Startseite. Persönliche Daten wie ein späterer Kalorienzähler kommen einfach NICHT in diese Liste. */
   const SHARED = { "rk-colls": "Sammlungen", "rk-picks": "Einkauf", "rk-checked": "Einkauf", "rk-persons": "Einkauf",
-    "rk-perdish": "Einkauf", "wp-plan": "Wochenplan", "wp-notes": "Wochenplan", "wp-checked": "Wochenplan", "kb-items": "Kühlschrank", "wp-cal": "Kalender" };
+    "rk-perdish": "Einkauf", "wp-plan": "Wochenplan", "wp-plans": "Wochenplan", "wp-notes": "Wochenplan", "wp-checked": "Wochenplan", "kb-items": "Kühlschrank", "wp-cal": "Kalender" };
   const SHC = "geteilt";
   const proto = Storage.prototype, oSet = proto.setItem, oDel = proto.removeItem;
   const raw = k => { try { return localStorage.getItem(k) } catch (e) { return null } };
