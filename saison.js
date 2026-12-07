@@ -174,7 +174,7 @@ function renderSaison() {
       <span><i style="background:repeating-linear-gradient(135deg,var(--accent) 0 2px,var(--accent-soft) 2px 5px)"></i>Lagerware</span>
       <span><i style="box-shadow:inset 0 0 0 1.5px var(--accent)"></i>Gewächshaus (AT)</span><span>Leiste = Jänner bis Dezember</span></div>
     <div class="sz-panel" style="margin-top:14px"><div class="dlg-head" style="flex-wrap:wrap"><h2 style="font-size:1.15rem">Rezepte für den ${MON[month]}</h2>
-      <div class="row-btns"><button class="btn primary" type="button" id="szCat">Alle ${recs.length} im Katalog</button><button class="btn" type="button" id="szSwipe">Saisonal wischen</button></div></div>
+      <div class="row-btns"><button class="btn primary" type="button" id="szCat">Alle ${recs.length} im Katalog</button><button class="btn" type="button" id="szSwipe">Saisonale Ideen</button></div></div>
       <p class="note" style="margin:0">Passt, wenn alle heimischen Obst- und Gemüse-Hauptzutaten im ${MON[month]} frisch oder vom Lager zu haben sind.</p>
       ${pick.length ? `<div class="sz-rgrid" id="szRecs" role="region" aria-label="Vorschläge, seitlich scrollbar" tabindex="0">${pick.map(card_).join("")}</div>` : ""}</div>
     ${group("fr", "Frisch vom Feld", "Erntezeit in Österreich, am aromatischsten und meist günstig.", fr)}

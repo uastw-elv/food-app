@@ -186,7 +186,7 @@ textarea { width: 100%; min-height: 60px }
     <p class="sub" id="sub">Lade Rezepte …</p>
     <nav class="tabs" aria-label="Ansicht">
       <button type="button" data-tab="katalog" aria-pressed="true">Katalog</button>
-      <button type="button" data-tab="wischen" aria-pressed="false">Wischen</button>
+      <button type="button" data-tab="wischen" aria-pressed="false">Ideen</button>
       <button type="button" data-tab="liste" aria-pressed="false">Auswahl &amp; Einkauf <span class="n" id="pickN"></span></button>
       <button type="button" data-tab="saison" aria-pressed="false">Saison</button>
     </nav>
@@ -223,7 +223,6 @@ textarea { width: 100%; min-height: 60px }
       <button class="round yes" type="button" id="like" aria-label="In die Auswahl (Pfeil rechts)" title="Nehmen">♥</button>
       <button class="round small" type="button" id="info" aria-label="Rezept öffnen" title="Details">i</button>
     </div>
-    <p class="note" style="text-align:center">Nach rechts wischen = nehmen, nach links = diesmal nicht (kommt beim nächsten Mischen wieder). Antippen öffnet das Rezept.</p>
   </section>
   <section id="v-saison" hidden aria-label="Saisonkalender Obst und Gemüse"></section>
   <section id="v-liste" hidden>
@@ -627,7 +626,7 @@ function renderPicks() {
       <label class="pp">Personen für dieses Gericht <select data-pp="${esc(r.id)}">${Array.from({length: 20}, (_, k) => k + 1).map(n => `<option value="${n}" ${n === pplOf(r) ? "selected" : ""}>${n}</option>`).join("")}</select>
         <span class="note">Rezept: ${r.sv ? esc(r.svt || r.sv + " Portionen") : "Menge unbekannt"}</span></label>
       <ol class="steps" style="margin-top:8px">${r.st.map(s => `<li>${s[1] ? `<b>${esc(s[1])}: </b>` : ""}${esc(s[0])}</li>`).join("")}</ol></details>`).join("")
-    : `<div class="empty"><p>Noch nichts ausgewählt.</p><button class="btn primary" type="button" onclick="showTab('wischen')">Rezepte wischen</button></div>`;
+    : `<div class="empty"><p>Noch nichts ausgewählt.</p><button class="btn primary" type="button" onclick="showTab('wischen')">Ideen ansehen</button></div>`;
   const li = it => `<li class="${checked[it.key] ? "done" : ""}"><input type="checkbox" data-k="${esc(it.key)}" ${checked[it.key] ? "checked" : ""} aria-label="${esc(it.name)} erledigt">
     <span class="what"><b>${esc(it.name)}</b> ${it.name !== amount(it) ? `<span class="note">${esc(amount(it))}</span>` : ""}<span class="for">für ${esc(it.dishes.join(", "))}</span></span>
     <button class="iconbtn" type="button" data-h="${esc(it.key)}" aria-label="${esc(it.name)}: ${home[it.key] ? "doch kaufen" : "hab ich zu Hause"}">${home[it.key] ? "Doch kaufen" : "Hab ich"}</button></li>`;
@@ -915,6 +914,7 @@ openR = function (r) {
 <script src="favoriten.js"></script>
 <script src="kochen.js"></script>
 <script src="kalorien.js"></script>
+<script src="entdecken.js"></script>
 <script src="layout.js"></script>
 </body>
 </html>

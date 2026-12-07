@@ -8,7 +8,7 @@
 const d = document, g = id => d.getElementById(id);
 const ICON = {
   katalog: '<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/>',
-  wischen: '<rect x="7" y="4" width="11" height="16" rx="2"/><path d="M4 7v10M21 7v10"/>',
+  wischen: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.6 1.1 1.3 1.1 2.2h5c0-.9.4-1.6 1.1-2.2A6 6 0 0 0 12 3z"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
   gespeichert: '<path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.3 0 5.6 3.1 4.4 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/>',
   liste: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/>',
@@ -25,8 +25,8 @@ const ICON = {
 };
 const svg = (k, s = 22) => `<svg viewBox="0 0 24 24" width="${s}" height="${s}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICON[k] || ICON.mehr}</svg>`;
 // Hauptmenü unten; alle übrigen Reiter (auch künftige) landen automatisch unter „Mehr“
-const MAIN = [["katalog", "Rezepte"], ["wischen", "Wischen"], ["plan", "Wochenplan"], ["liste", "Einkauf"]];
-const TITLE = {katalog: "Rezepte", wischen: "Wischen", plan: "Wochenplan", kuehl: "Kühlschrank", liste: "Einkauf", saison: "Saison", kalorien: "Kalorienzähler"};
+const MAIN = [["katalog", "Rezepte"], ["wischen", "Ideen"], ["plan", "Wochenplan"], ["liste", "Einkauf"]];
+const TITLE = {katalog: "Rezepte", wischen: "Ideen", plan: "Wochenplan", kuehl: "Kühlschrank", liste: "Einkauf", saison: "Saison", kalorien: "Kalorienzähler"};
 const label = b => TITLE[b.dataset.tab] || b.textContent.replace(/\(\d+\)/, "").trim();
 
 const css = `
