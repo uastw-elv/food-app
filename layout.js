@@ -10,6 +10,7 @@ const ICON = {
   katalog: '<path d="M4 5a2 2 0 0 1 2-2h12v18H6a2 2 0 0 1-2-2z"/><path d="M8 7h6M8 11h6"/>',
   wischen: '<rect x="7" y="4" width="11" height="16" rx="2"/><path d="M4 7v10M21 7v10"/>',
   plan: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  gespeichert: '<path d="M12 20.5s-7.5-4.6-9.2-9.4C1.6 7.6 3.9 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.3 0 5.6 3.1 4.4 6.6-1.7 4.8-9.2 9.4-9.2 9.4z"/>',
   liste: '<path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.6L21 8H6"/><circle cx="10" cy="20.5" r="1"/><circle cx="17" cy="20.5" r="1"/>',
   mehr: '<circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/>',
   kuehl: '<rect x="5" y="2" width="14" height="20" rx="2"/><path d="M5 10h14M9 5v2M9 13v3"/>',
@@ -189,7 +190,7 @@ const openSheet = (s, from) => { opener = from || d.activeElement; s.showModal()
 const more = sheet("abMoreS", "Mehr");
 function fillMore() {
   const extra = [...d.querySelectorAll(".tabs [data-tab]")].filter(b => !MAIN.some(m => m[0] === b.dataset.tab));
-  const HINT = {kuehl: "Was ist da? Passende Rezepte finden", saison: "Obst und Gemüse, das gerade wächst", kalorien: "Dein Tag, auch auswärts gegessen, nur für dich"};
+  const HINT = {kuehl: "Was ist da? Passende Rezepte finden", saison: "Obst und Gemüse, das gerade wächst", kalorien: "Dein Tag, auch auswärts gegessen, nur für dich", gespeichert: "Deine Favoriten mit Herz"};
   const row = (attr, ic, t, small, cur) => `<li><button type="button" ${attr}${cur ? ' aria-current="page"' : ""}><span class="ic">${svg(ic)}</span><span class="tx"><b>${t}</b>${small ? `<small>${small}</small>` : ""}</span><span class="go">${svg("chev", 18)}</span></button></li>`;
   const imp = [["impOpen", "Rezept aus Instagram", "Link und Beschreibung einfügen"], ["mcOpen", "Rezept aus Mr. Cook", "Text aus deiner Sammlung einfügen"]].filter(x => g(x[0]));
   const sb = d.querySelector(".pwa-syncbtn");
@@ -282,6 +283,7 @@ function shapeDetail() {
   const close = [...head.querySelectorAll("button")].find(b => /^Schließen$/.test(b.textContent.trim()));
   if (close) { close.classList.add("ab-backbtn"); close.innerHTML = svg("back", 20) + "Zurück"; bar.appendChild(close); }
   const right = d.createElement("div"); right.className = "row-btns"; bar.appendChild(right);
+  const fav = g("favT"); if (fav) right.appendChild(fav);   // Herz „Speichern“ (favoriten.js)
   const pick = g("pickT"); if (pick) right.appendChild(pick);
   body.prepend(bar);
   const btns = head.querySelector(":scope > .row-btns"); if (btns && !btns.children.length) btns.remove();
