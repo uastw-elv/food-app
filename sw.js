@@ -1,7 +1,8 @@
-/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: 6211c694c072
+/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: b627702efab5
    Alle App-Dateien werden beim Installieren geladen (offline nutzbar). Jede Datei hat einen Inhalts-Hash,
    bei Updates werden nur geänderte Dateien neu geladen. */
 const FILES = {
+ "anpassen.js": "6965b2cea65c",
  "apple-touch-icon.png": "54757c14fb64",
  "bilder.json": "69a26eca8250",
  "entdecken.js": "20408b66c059",
@@ -15,7 +16,7 @@ const FILES = {
  "icon-512.png": "5d58c1be9a93",
  "icon-maskable-512.png": "531d81c336ed",
  "igliste.json": "8c82bcdc3b05",
- "index.html": "601813e02901",
+ "index.html": "21f8e089d0cf",
  "kalender.js": "cabd8604d5c0",
  "kalorien.js": "bef8e606d18c",
  "ki_B00.json": "4ce25751ac71",
@@ -40,13 +41,14 @@ const FILES = {
  "kuehlschrank.js": "b04121ba712b",
  "layout.js": "5f47e44717a3",
  "manifest.webmanifest": "803ed8643b3c",
- "pwa-sync.js": "045c9b039292",
+ "pwa-sync.js": "513150fa3ecf",
  "pwa.css": "2a5f270986d6",
  "pwa.js": "21269b5b7975",
  "rezepte.json": "3733f1f378e0",
  "saison.js": "6b4e56b05e25",
  "saison.json": "46de016868df",
- "wochenplan.js": "d4e847c8f143"
+ "wochenplan.js": "d4e847c8f143",
+ "zutatenwerte.js": "68d5351a8541"
 };
 const APP = "rk-app", FONTS = "rk-fonts";
 const scope = () => self.registration.scope;
