@@ -108,7 +108,7 @@ textarea { width: 100%; min-height: 60px }
 .book { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; background: var(--warn); color: #fff; flex: none }
 .book svg { width: 16px; height: 16px }
 .sb { width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center; color: #fff; flex: none }
-.sb svg { width: 16px; height: 16px } .sb.wiki { background: #4a5560 } .sb.blog { background: #2f7a4f } .sb.gk { background: #b5562a } .sb.kc { background: #a8324a }
+.sb svg { width: 16px; height: 16px } .sb.wiki { background: #4a5560 } .sb.blog { background: #2f7a4f } .sb.gk { background: #b5562a } .sb.kc { background: #a8324a } .sb.b1 { background: #1f6b4a } .sb.b2 { background: #8a4b9a } .sb.b3 { background: #9a5a12 } .sb.b4 { background: #2b5d8a } .sb.imp { background: #5d6a61 }
 .chip .ig, .chip .book, .chip .sb { width: 18px; height: 18px; border-radius: 5px; display: inline-grid; vertical-align: middle; margin-right: 2px }
 .chip .ig svg, .chip .book svg, .chip .sb svg { width: 12px; height: 12px }
 .tabs { display: flex; gap: 6px; margin: 0 0 14px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px; width: fit-content; max-width: 100% }
@@ -255,11 +255,17 @@ const WIKI = '<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="17" te
 const BLOG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>';
 const SPOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><ellipse cx="12" cy="7" rx="4" ry="5"/><path d="M12 12v9"/></svg>';
 const HAT = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 14a4 4 0 0 1-.6-7.95A5 5 0 0 1 12 3a5 5 0 0 1 5.6 3.05A4 4 0 0 1 17 14"/><path d="M7 14v6h10v-6"/><path d="M7 17h10"/></svg>';
+const MONO = t => `<svg viewBox="0 0 24 24" aria-hidden="true"><text x="12" y="16" text-anchor="middle" font-size="10.5" font-weight="700" font-family="Inter,system-ui,sans-serif" fill="currentColor">${t}</text></svg>`;
+const PLUS = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
 const SRC = {kptncook: ["sb kc", HAT, "KptnCook"], instagram: ["ig", IG, "Instagram"], kochbuch: ["book", BOOK, "Kochbuch „Weird Times Dining“"], wikibooks: ["sb wiki", WIKI, "Wikibooks"],
-  blog: ["sb blog", BLOG, "Food-Blog"], gutekueche: ["sb gk", SPOON, "gutekueche.at"]};
+  blog: ["sb blog", BLOG, "Food-Blog"], gutekueche: ["sb gk", SPOON, "gutekueche.at"],
+  // Einzelne Food-Blogs: eigenes Kürzel statt fremder Logos
+  fitgreenmind: ["sb b1", MONO("FG"), "Fitgreenmind"], biancazapatka: ["sb b2", MONO("BZ"), "Bianca Zapatka"],
+  zuckerjagdwurst: ["sb b3", MONO("ZJ"), "Zucker&Jagdwurst"], gaumenfreundin: ["sb b4", MONO("GF"), "Gaumenfreundin"],
+  import: ["sb imp", PLUS, "Selbst importiert"]};
 const srcIcon = (k, size) => { const x = SRC[k]; if (!x) return "";
   return `<span class="${x[0]}" title="Quelle: ${x[2]}" role="img" aria-label="Quelle: ${x[2]}"${size ? ` style="display:inline-grid;vertical-align:middle;width:${size}px;height:${size}px"` : ""}>${x[1]}</span>`; };
-const srcBadge = (r, size) => srcIcon(r.src, size);
+const srcBadge = (r, size) => { const b = r.src === "blog" && (r.tags || []).map(t => t.slice(7)).find(k => k !== "blog" && SRC[k] && /^quelle:/.test("quelle:" + k) && r.tags.includes("quelle:" + k)); return srcIcon(b || r.src, size); };
 const DIMS = [["ernaehrungsform","Ernährung"],["gang","Gang & Anlass"],["gerichtart","Hauptzutat & Gerichtart"],["naehrwert","Nährwerte"],
   ["aufwand","Aufwand"],["kueche","Küche"],["quelle","Quelle"],["geschmack","Geschmack"],["kosten","Kosten"],["anlass","Anlass"]];
 const SPORT = {radfahren:"Radfahren", laufen:"Laufen", schwimmen:"Schwimmen", krafttraining:"Kraft"};
