@@ -192,7 +192,7 @@ function fillMore() {
   const extra = [...d.querySelectorAll(".tabs [data-tab]")].filter(b => !MAIN.some(m => m[0] === b.dataset.tab));
   const HINT = {kuehl: "Was ist da? Passende Rezepte finden", saison: "Obst und Gemüse, das gerade wächst", kalorien: "Dein Tag, auch auswärts gegessen, nur für dich", gespeichert: "Deine Favoriten mit Herz"};
   const row = (attr, ic, t, small, cur) => `<li><button type="button" ${attr}${cur ? ' aria-current="page"' : ""}><span class="ic">${svg(ic)}</span><span class="tx"><b>${t}</b>${small ? `<small>${small}</small>` : ""}</span><span class="go">${svg("chev", 18)}</span></button></li>`;
-  const imp = [["impOpen", "Rezept aus Instagram", "Link und Beschreibung einfügen"], ["mcOpen", "Rezept aus Mr. Cook", "Text aus deiner Sammlung einfügen"]].filter(x => g(x[0]));
+  const imp = [["impOpen", "Rezept aus Instagram", "Link und Beschreibung einfügen"], ["kcOpen", "Rezept aus KptnCook", "Text aus deiner Sammlung einfügen"]].filter(x => g(x[0]));
   const sb = d.querySelector(".pwa-syncbtn");
   more.querySelector(".ab-shbody").innerHTML =
     `<ul class="ab-menu">${extra.map(b => row(`data-go="${esc(b.dataset.tab)}"`, b.dataset.tab, esc(label(b)), HINT[b.dataset.tab] || "", b.dataset.tab === cur)).join("")}</ul>` +

@@ -1,4 +1,4 @@
-/* Rezept-Import aus eingefügtem Text (z. B. Mr. Cook: „Teilen“ → als Text, oder Rezept kopieren).
+/* Rezept-Import aus eingefügtem Text (z. B. KptnCook: „Teilen“ → als Text, oder Rezept kopieren).
    Läuft komplett auf dem Gerät, ohne Claude, ohne Login und ohne Netz:
    Text zerlegen (Titel, Portionen, Zeit, Zutaten, Schritte), Zutaten über web/zutaten.json erkennen,
    Gramm schätzen, Nährwerte/Kosten je Portion und Tags berechnen – nach denselben Regeln wie die
@@ -244,6 +244,7 @@ const H_NOTE = /^(notizen|notiz|tipps?|hinweise?|notes|tips)\b/i;
 const NOISE = /^(geteilt (mit|über|von)|shared (with|via|from)|erstellt mit|created with|mr\.? ?cook|via mr\.? ?cook|download|lade .* herunter|get the app)/i;
 const SERV = /(\d+(?:[.,]\d+)?)\s*(?:-\s*\d+\s*)?(portionen|portion|personen|person|servings?|serves|stück|stk)\b|(?:portionen|personen|servings?|serves|ergibt|menge|yield)\s*[:=]?\s*(\d+(?:[.,]\d+)?)/i;
 const TIME_LINE = /(gesamt|total|zubereitungszeit|zeit|dauer|kochzeit|backzeit|arbeitszeit|vorbereitung|prep|cook|time)/i;
+const QTY_ONLY = new RegExp(`^(ca\\.?\\s*)?${NUM}(\\s*(-|–|bis)\\s*${NUM})?\\s*(${SYN.map(x => reEsc(x[0])).join("|")})?\\.?$`, "i");
 const isHeader = (l, re) => { const s = l.replace(/^[#*_\s]+|[*_:\s]+$/g, ""); return re.test(s) && s.length <= 40; };
 function minutesIn(s) {
   let m = 0, hit = false;
@@ -291,10 +292,13 @@ function parseText(text) {
       // Gruppen-Überschrift: "Für die Sauce:", "Teig", "Topping:" (ohne Mengenangabe)
       if (/:$/.test(s) && !/\d/.test(s) && s.length <= 40 || /^(für (den|die|das)|for the)\b/i.test(s) && !/\d/.test(s) && s.length <= 40) { group = s.replace(/:$/, ""); continue; }
       const sv = s.match(SERV); if (sv && /^(portionen|personen|servings|serves|für \d+)/i.test(s)) { out.servings = out.servings || parseFloat((sv[1] || sv[3]).replace(",", ".")); continue; }
+      // Screenshot-Text (Live Text): Menge und Zutat stehen oft in getrennten Zeilen ("200 g" / "Linsen")
+      const last = out.ing[out.ing.length - 1];
+      if (last && QTY_ONLY.test(last[1]) && !QTY_ONLY.test(s)) { last[1] = last[1] + " " + s; continue; }
       out.ing.push([group, s]);
     } else if (sec === "st") {
       const s = strip(l);
-      if (!s || /^(schritt|step) \d+$/i.test(s)) continue;
+      if (!s || /^((schritt|step) )?\d+[.)]?$/i.test(s)) continue;
       out.steps.push(s);
     } else if (sec === "nut") nutLines.push(l);
     else out.notes.push(l);
@@ -398,7 +402,7 @@ root.RI = RI;
 
 /* ---------- Oberfläche (nur im Browser) ---------- */
 const doc = root.document;
-const SOURCES = {mrcook: {key: "mrcook", name: "Mr. Cook", prefix: "mc-", lic: "Aus deiner Mr.-Cook-Sammlung – nur private Nutzung"}};
+const SOURCES = {kptncook: {key: "kptncook", name: "KptnCook", prefix: "kc-", lic: "Aus deiner KptnCook-Sammlung – nur private Nutzung"}};
 fetch("zutaten.json").then(x => x.ok ? x.json() : null).then(z => z && setZutaten(z)).catch(() => {});
 const G = n => doc.getElementById(n);
 const GANGS = [["hauptgericht", "Hauptgericht"], ["suppe", "Suppe"], ["vorspeise", "Vorspeise"], ["beilage", "Beilage"], ["fruehstueck", "Frühstück"],
@@ -409,7 +413,7 @@ function openTextImport(key, prefill) {
   const src = SOURCES[key], p = prefill || {};
   G("dlgbody").innerHTML = `<div class="imp">
     <div class="dlg-head"><h2 id="tiH">Rezept aus ${esc(src.name)} hinzufügen</h2><div class="row-btns" style="flex:none"><button class="btn" type="button" id="tiClose">Schließen</button></div></div>
-    <div class="hint note"><b>So geht's:</b> In ${esc(src.name)} das Rezept öffnen, auf „Teilen“ tippen und „Kopieren“ (oder den Rezepttext markieren und kopieren). Hier einfügen und „Rezept auslesen“ tippen. Ein Login ist nicht nötig, alles bleibt auf deinem iPhone.</div>
+    <div class="hint note"><b>So geht's:</b> In ${esc(src.name)} das Rezept öffnen und Screenshots von Zutaten und Zubereitung machen. In „Fotos“ den Screenshot öffnen, auf den Text tippen und halten, „Alles auswählen“ und „Kopieren“. Hier einfügen (Titel als erste Zeile, vor die Zutaten „Zutaten“, vor die Schritte „Zubereitung“) und „Rezept auslesen“ tippen. Lässt sich der Text in ${esc(src.name)} direkt kopieren, geht das natürlich auch. Kein Login nötig, alles bleibt auf deinem iPhone.</div>
     <label for="tiTxt">Rezepttext</label>
     <textarea id="tiTxt" placeholder="Titel, Portionen, Zutaten, Zubereitung …">${esc(p.text || "")}</textarea>
     <div class="acts"><button class="btn primary" type="button" id="tiGo">Rezept auslesen</button></div>
@@ -511,6 +515,6 @@ openR = function (r) {
     } catch (err) { G("kiMsg").textContent = "Das Bild ließ sich nicht speichern. Bitte ein anderes wählen."; }
   };
 };
-const b = G("mcOpen"); if (b) b.onclick = () => openTextImport("mrcook");
+const b = G("kcOpen"); if (b) b.onclick = () => openTextImport("kptncook");
 root.openTextImport = openTextImport;
 })(typeof window !== "undefined" ? window : globalThis);

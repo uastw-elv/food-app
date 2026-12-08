@@ -1,4 +1,4 @@
-/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: ce8c1e06aa19
+/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: ead6a4e3d23a
    Alle App-Dateien werden beim Installieren geladen (offline nutzbar). Jede Datei hat einen Inhalts-Hash,
    bei Updates werden nur geänderte Dateien neu geladen. */
 const FILES = {
@@ -7,16 +7,16 @@ const FILES = {
  "bilder.json": "69a26eca8250",
  "entdecken.js": "20408b66c059",
  "favoriten.js": "7b09938795bd",
- "fonts.css": "43c466c59ee0",
  "fonts/BricolageGrotesque-latin-ext.woff2": "1d04719f1325",
  "fonts/BricolageGrotesque-latin.woff2": "85f55a58a31e",
  "fonts/Inter-latin-ext.woff2": "a28eb6d3ccb5",
  "fonts/Inter-latin.woff2": "c940764593d0",
+ "fonts.css": "43c466c59ee0",
  "icon-192.png": "82db16beb002",
  "icon-512.png": "5d58c1be9a93",
  "icon-maskable-512.png": "531d81c336ed",
  "igliste.json": "8c82bcdc3b05",
- "index.html": "21f8e089d0cf",
+ "index.html": "7c1f056320ab",
  "kalender.js": "c94a75b76b0f",
  "kalorien.js": "bef8e606d18c",
  "ki_B00.json": "4ce25751ac71",
@@ -39,15 +39,17 @@ const FILES = {
  "ki_F03.json": "01ccc350643b",
  "kochen.js": "a98282030f31",
  "kuehlschrank.js": "b04121ba712b",
- "layout.js": "5f47e44717a3",
+ "layout.js": "a2084216e091",
  "manifest.webmanifest": "803ed8643b3c",
  "pwa-sync.js": "63448d602c92",
  "pwa.css": "2a5f270986d6",
  "pwa.js": "21269b5b7975",
  "rezepte.json": "3733f1f378e0",
+ "rezeptimport.js": "06c621234ee7",
  "saison.js": "6b4e56b05e25",
  "saison.json": "46de016868df",
  "wochenplan.js": "e204de192b17",
+ "zutaten.json": "9b944b75a6c2",
  "zutatenwerte.js": "68d5351a8541"
 };
 const APP = "rk-app", FONTS = "rk-fonts";
