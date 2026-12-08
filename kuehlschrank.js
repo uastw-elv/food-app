@@ -241,7 +241,11 @@ const css = `
 .kb-shelf[open] summary::before { transform: rotate(45deg) }
 .kb-shelf summary .note { font-weight: 400 }
 .kb-shelf[open] summary { margin-bottom: 6px }
-.kb-opts { display: grid; gap: 8px }
+.kb-opts { display: grid; gap: 8px; padding-bottom: 10px }
+details.kb-optbox > summary { cursor: pointer; font-weight: 600; min-height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; list-style: none }
+details.kb-optbox > summary::-webkit-details-marker { display: none }
+details.kb-optbox > summary::after { content: ""; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg); margin: -4px 4px 0 auto }
+details.kb-optbox[open] > summary::after { transform: rotate(-135deg); margin-top: 4px }
 .kb-opts .row { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
 .kb-opts select { min-height: 40px }
 .kb-opts label.ck { display: inline-flex; gap: 8px; align-items: center; min-height: 40px; cursor: pointer }
@@ -324,6 +328,7 @@ function mount() {
     </div>
     <div class="panel">
       <div class="dlg-head"><h2 id="kbResH" tabindex="-1">Das kannst du kochen</h2></div>
+      <details class="kb-optbox"><summary>Einstellungen <span class="note">Grundvorrat, Gang, Ernährung</span></summary>
       <div class="kb-opts" id="kbOpts">
         <div class="row"><label class="ck"><input type="checkbox" id="kbVorrat"> Grundvorrat ist da <span class="note">(Salz, Öl, Mehl, Zucker, Zwiebel, Knoblauch, Gewürze, Brühe …)</span></label></div>
         <div class="row">
@@ -336,7 +341,7 @@ function mount() {
           <select id="kbSort"><option value="passt">Passt am besten</option><option value="fehlt">Wenigste fehlende zuerst</option><option value="nutzt">Verbraucht am meisten</option></select>
         </div>
         <div class="row"><span class="note" style="font-weight:600" id="kbDietL">Ernährung</span><div class="chips" role="group" aria-labelledby="kbDietL" id="kbDiet"></div></div>
-      </div>
+      </div></details>
       <div class="kb-res" id="kbRes"></div>
     </div>
   </div>`;
@@ -542,7 +547,7 @@ function photoAvail() {
   if (!isLocal()) return;
   ["kbCam", "kbLib"].forEach(id => { const b = g(id); if (b) b.hidden = true; });
   const p = doc.createElement("p"); p.className = "note"; p.style.margin = "0";
-  p.textContent = "Kühlschrank fotografieren geht in der Claude-App (Rezeptkatalog öffnen, Tab „Kühlschrank“). Hier gibst du deine Zutaten über Kacheln und Suche an.";
+  p.textContent = "Foto-Erkennung gibt es nur in der Claude-App.";
   g("kbPhoto").before(p);
 }
 

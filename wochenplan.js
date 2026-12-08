@@ -30,9 +30,11 @@ const BF_YES = /porridge|oats|müsli|muesli|granola|pancake|pfannkuchen|rührei|
 const BF_CORE = /porridge|oats|müsli|muesli|granola|pancake|pfannkuchen|waffel|french toast|bowl|chia/i;
 const BF_NO = /marmelade|konfitüre|gelee|semmel|brötchen|brot selber|tortilla|wrap-teig|grundrezept|^brot\b|aufstrich|sirup|naan|zimtschnecke|donut|muffin|mousse|tiramisu|gugelhupf|kuchen/i;
 const MAIN_ART = ["nudeln", "reis", "kartoffel", "huelsenfruechte", "tofu_tempeh", "auflauf", "eintopf", "braten", "gemuese", "getreide"];
+// Mindestgröße einer Auswahl, bevor eine Vorgabe gelockert wird (sonst wiederholen sich Gerichte)
+const MIN_POOL = {fr: 8, sn: 8, mi: 24, ab: 24};
 const NOT_MEAL = /ideen\b|teig\b|grundrezept|\bsauce\b|soße selber|\bdip\b|dressing|marinade|gewürzmischung/i;
 
-const DEFAULTS = {kcal: 2200, kg: "", goal: "ausgewogen", diet: [], guenstig: false, schnell: true, reste: false,
+const DEFAULTS = {kcal: 2200, kg: "", goal: "ausgewogen", diet: [], guenstig: false, schnell: true, reste: false, useFilter: false,
   slots: {fr: true, mi: true, sn: false, ab: true}, sport: Array.from({length: 7}, () => ({s: "", min: 60, at: "abends"}))};
 
 /* ---------- Planungslogik (rein, testbar) ---------- */
@@ -84,6 +86,35 @@ function engine(ctx) {
     P.ab = P.mi;
     return P;
   }
+
+  /* Harte Vorgaben je Platz; reicht die Auswahl nicht, wird die unwichtigste zuerst gelockert (Reihenfolge = Priorität) */
+  const dens = r => r._wpg > 80 ? r.n[0] / r._wpg : 1.2;
+  function rules(S, slot, d) {
+    const L = [], main = slot === "mi" || slot === "ab";
+    if (S.useFilter && ctx.allow) L.push(["filter", "dein Filter", r => ctx.allow(r)]);
+    if (main && S.goal === "proteinreich") L.push(["goal", "proteinreich (mind. 20 % der Energie aus Eiweiß)", r => r.n[1] * 4 / r.n[0] >= .2]);
+    if (main && S.goal === "kalorienarm") L.push(["goal", "kalorienarm (leichte Gerichte)", r => dens(r) <= 1.4 && r.n[3] * 9 / r.n[0] <= .4]);
+    if (main && S.goal === "kalorienreich") L.push(["goal", "kalorienreich (sättigende Gerichte)", r => dens(r) >= 1.1]);
+    if (S.guenstig && slot !== "sn") L.push(["guenstig", "kostengünstig (bis 2 € je Portion)", r => r.n[6] > 0 && r.n[6] <= 2]);
+    if (S.schnell && d < 5 && slot !== "sn") L.push(["schnell", "unter der Woche schnell (bis 30 Min.)", r => !r.tm || r.tm <= 30]);
+    return L;
+  }
+  const poolCache = new WeakMap();
+  function poolFor(P, S, slot, d) {
+    let C = poolCache.get(P); if (!C) poolCache.set(P, C = {});
+    const key = slot + (d < 5 ? "w" : "e");
+    if (C[key]) return C[key];
+    const L = rules(S, slot, d), relaxed = [];
+    let pool = P[slot].filter(r => L.every(x => x[2](r)));
+    while (pool.length < MIN_POOL[slot] && L.length) {
+      relaxed.push(L.pop()[1]);   // letzte = am wenigsten wichtig
+      const p2 = P[slot].filter(r => L.every(x => x[2](r)));
+      pool = p2;
+    }
+    return (C[key] = {pool, relaxed});
+  }
+  // Zuletzt geplant oder gekocht: kräftiger Malus, damit neue Vorschläge wirklich neu sind
+  const recentPen = (r, slot) => { const p = ctx.recent && ctx.recent[r.id]; return p ? (slot === "fr" || slot === "sn" ? p * .6 : p) : 0; };
 
   /* Tagesziele: kcal, Eiweiß (g), Rolle der Mahlzeiten rund ums Training */
   function dayTarget(S, d) {
@@ -152,12 +183,13 @@ function engine(ctx) {
     if (x) { s -= ((x.stars || 3) - 3) * .35; if (x.verdict === "nochmal_kochen") s -= .6; if (x.verdict === "ueberarbeiten") s += .3; }
     // Saison
     if (ctx.seasonScore) { try { s -= .6 * (+ctx.seasonScore(r) || 0) } catch (e) {} }
-    return s + rnd() * .5;
+    s += recentPen(r, slot);
+    return s + rnd() * .9;
   }
   function pick(cands) {
     cands.sort((a, b) => a[1] - b[1]);
-    const top = cands.slice(0, 6), s0 = top[0][1];
-    const w = top.map(c => Math.exp(-(c[1] - s0) / .3)), sum = w.reduce((a, b) => a + b, 0);
+    const top = cands.slice(0, 12), s0 = top[0][1];
+    const w = top.map(c => Math.exp(-(c[1] - s0) / .6)), sum = w.reduce((a, b) => a + b, 0);
     let x = rnd() * sum;
     for (let i = 0; i < top.length; i++) { x -= w[i]; if (x <= 0) return top[i][0]; }
     return top[0][0];
@@ -194,18 +226,20 @@ function engine(ctx) {
   function generate(S) {
     const P = pools(S), byId = {};
     ctx.R.forEach(r => byId[r.id] = r);
-    const st = newState(), days = [];
+    const st = newState(), days = [], relaxed = {};
     for (let d = 0; d < 7; d++) {
+      if (S.on && !S.on[d]) { days.push({}); continue; }   // Tag nicht planen (z. B. vorbei oder unterwegs)
       const T = dayTarget(S, d), slots = slotsOf(S, T), day = {};
       // Reste: Abendessen vom Vortag wird Mittagessen
-      if (S.reste && d > 0 && slots.includes("mi") && days[d - 1].ab && !days[d - 1].ab.rest) {
+      if (S.reste && d > 0 && slots.includes("mi") && days[d - 1] && days[d - 1].ab && !days[d - 1].ab.rest) {
         const prev = days[d - 1].ab; prev.double = true;
         day.mi = {id: prev.id, f: 1, rest: true};
       }
       for (const slot of ["ab", "mi", "fr", "sn"]) {   // großes zuerst, Frühstück/Snack gleichen aus
         if (!slots.includes(slot) || day[slot]) continue;
         const need = needFor(slot, day, T, slots, byId);
-        const pool = P[slot].filter(r => slot === "fr" ? (st.used.has(r.id) ? countUse(days, r.id) < 2 : true) : !st.used.has(r.id));
+        const pf = poolFor(P, S, slot, d); pf.relaxed.forEach(x => { const a = relaxed[x] ||= []; if (!a.includes(slot)) a.push(slot); });
+        const pool = pf.pool.filter(r => slot === "fr" ? (st.used.has(r.id) ? countUse(days, r.id) < 2 : true) : !st.used.has(r.id));
         if (!pool.length) continue;
         const r = pick(pool.map(r => [r, score(r, slot, need, S, T, st, d)]));
         day[slot] = {id: r.id, f: q4(need.kcal / r.n[0])};
@@ -214,7 +248,7 @@ function engine(ctx) {
       rescale(day, T, slots, byId);
       days.push(day);
     }
-    return {days, at: new Date().toISOString(), v: 1};
+    return {days, at: new Date().toISOString(), v: 2, relaxed: Object.entries(relaxed).map(([l, s]) => ({l, s}))};
   }
   function countUse(days, id) { let n = 0; days.forEach(dd => Object.values(dd).forEach(m => { if (m.id === id) n++; })); return n; }
 
@@ -226,7 +260,7 @@ function engine(ctx) {
     plan.days.forEach((dd, i) => Object.entries(dd).forEach(([s, m]) => { if ((i !== d || s !== slot) && byId[m.id] && !m.rest) account(st, byId[m.id], i, s); }));
     const T = dayTarget(S, d), slots = slotsOf(S, T), day = plan.days[d], old = day[slot];
     const need = needFor(slot, day, T, slots, byId);
-    const pool = P[slot].filter(r => r.id !== (old && old.id) && (slot === "fr" || !st.used.has(r.id)));
+    const pool = poolFor(P, S, slot, d).pool.filter(r => r.id !== (old && old.id) && (slot === "fr" || !st.used.has(r.id)));
     if (!pool.length) return false;
     const r = pick(pool.map(r => [r, score(r, slot, need, S, T, st, d)]));
     day[slot] = {id: r.id, f: q4(need.kcal / r.n[0])};
@@ -252,26 +286,29 @@ function engine(ctx) {
     const cats = {}, ids = new Set(); let red = 0;
     plan.days.forEach(dd => Object.entries(dd).forEach(([s, m]) => { const r = byId[m.id]; if (!r) return; ids.add(m.id);
       if (m.rest || s === "fr" || s === "sn") return; const mc = mainCat(r); if (mc) cats[mc] = (cats[mc] || 0) + 1; if (isRed(r)) red++; }));
-    const sum = k => days.reduce((a, x) => a + x[k], 0);
-    const kcalT = days.reduce((a, x) => a + x.T.kcal, 0), protT = days.reduce((a, x) => a + x.T.prot, 0);
+    const act = days.filter((x, d) => Object.keys(plan.days[d] || {}).length), nd = act.length || 1;
+    const sum = k => act.reduce((a, x) => a + x[k], 0);
+    const kcalT = act.reduce((a, x) => a + x.T.kcal, 0) || 1, protT = act.reduce((a, x) => a + x.T.prot, 0);
     const e = sum("prot") * 4 + sum("carbs") * 4 + sum("fat") * 9 || 1;
     return {days, kcal: sum("kcal"), kcalT, prot: sum("prot"), protT, fiber: sum("fiber"), eur: sum("eur"),
-      pPct: sum("prot") * 4 / e, cPct: sum("carbs") * 4 / e, fPct: sum("fat") * 9 / e, cats, red, distinct: ids.size};
+      pPct: sum("prot") * 4 / e, cPct: sum("carbs") * 4 / e, fPct: sum("fat") * 9 / e, cats, red, distinct: ids.size, nd,
+      act: act.map(x => days.indexOf(x))};
   }
-  return {generate, swap, stats, dayTarget, slotsOf, pools};
+  return {generate, swap, stats, dayTarget, slotsOf, pools, rules};
 }
 
 function checks(x, S) {
   const veg = S.diet.includes("ernaehrungsform:vegetarisch") || S.diet.includes("ernaehrungsform:vegan");
   const dev = x.kcal / x.kcalT - 1, out = [];
-  const worst = Math.max(...x.days.map(d => Math.abs(d.kcal / d.T.kcal - 1)));
-  out.push([Math.abs(dev) <= .05 && worst <= .12, `Kalorien: Ø ${fmt(x.kcal / 7)} von ${fmt(x.kcalT / 7)} kcal am Tag` + (worst > .12 ? ` (ein Tag weicht ${Math.round(worst * 100)} % ab)` : "")]);
-  out.push([x.prot >= x.protT * .9, `Eiweiß: Ø ${Math.round(x.prot / 7)} g von ${Math.round(x.protT / 7)} g am Tag`]);
-  out.push([x.fiber / 7 >= 30, `Ballaststoffe: Ø ${Math.round(x.fiber / 7)} g am Tag (Empfehlung mind. 30 g)`]);
+  const n = x.nd || 7, worst = Math.max(0, ...x.act.map(d => Math.abs(x.days[d].kcal / x.days[d].T.kcal - 1)));
+  out.push([Math.abs(dev) <= .05 && worst <= .12, `Kalorien: Ø ${fmt(x.kcal / n)} von ${fmt(x.kcalT / n)} kcal am Tag` + (worst > .12 ? ` (ein Tag weicht ${Math.round(worst * 100)} % ab)` : "")]);
+  out.push([x.prot >= x.protT * .9, `Eiweiß: Ø ${Math.round(x.prot / n)} g von ${Math.round(x.protT / n)} g am Tag`]);
+  out.push([x.fiber / n >= 30, `Ballaststoffe: Ø ${Math.round(x.fiber / n)} g am Tag (Empfehlung mind. 30 g)`]);
   out.push([x.fPct <= (GOALS[S.goal] || GOALS.ausgewogen).fat + .05, `Energie aus Eiweiß/Kohlenhydraten/Fett: ${pct(x.pPct)} / ${pct(x.cPct)} / ${pct(x.fPct)}`]);
-  if (!veg) out.push([(x.cats.fisch || 0) >= 1, `Fisch: ${x.cats.fisch || 0}× (Empfehlung 1–2× pro Woche)`]);
-  if (!veg) out.push([x.red <= 3, `Fleisch: ${x.red}× (Empfehlung höchstens 2–3× pro Woche)`]);
-  out.push([(x.cats.huelsenfruechte || 0) + (x.cats.tofu_tempeh || 0) >= 2, `Hülsenfrüchte & Tofu: ${(x.cats.huelsenfruechte || 0) + (x.cats.tofu_tempeh || 0)}× (Empfehlung mind. 2×)`]);
+  const wk = n >= 5;   // Wochen-Empfehlungen nur bei (fast) ganzer Woche
+  if (!veg && wk) out.push([(x.cats.fisch || 0) >= 1, `Fisch: ${x.cats.fisch || 0}× (Empfehlung 1–2× pro Woche)`]);
+  if (!veg && wk) out.push([x.red <= 3, `Fleisch: ${x.red}× (Empfehlung höchstens 2–3× pro Woche)`]);
+  if (wk) out.push([(x.cats.huelsenfruechte || 0) + (x.cats.tofu_tempeh || 0) >= 2, `Hülsenfrüchte & Tofu: ${(x.cats.huelsenfruechte || 0) + (x.cats.tofu_tempeh || 0)}× (Empfehlung mind. 2×)`]);
   out.push([true, `${x.distinct} verschiedene Gerichte`]);
   return out;
 }
@@ -325,15 +362,138 @@ const css = `
 .wp-note { display: block } .wp-note input { width: 100%; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; min-height: 40px }
 .wp-days { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 12px }
 .tabs { overflow-x: auto }
+.wp-seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 4px }
+.wp-seg button { font: 600 15px var(--body); min-height: 44px; border: 0; border-radius: 9px; background: transparent; color: var(--ink); cursor: pointer }
+.wp-seg button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink) }
+.wp-seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.wp-week { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center }
+.wp-week select { min-height: 44px; font: inherit }
+.wp-title { font-size: 1.15rem; margin: 4px 0 0 }
+#v-plan [hidden] { display: none !important }
+#wpSum > summary { align-items: center }
+#wpSum > summary .sumt { display: grid; gap: 2px } #wpSum > summary .sumt .note { font: 400 13px var(--body) }
+.wp-ov { display: grid; gap: 10px; margin-top: 6px }
+.wp-ov h3 { font-size: 1rem; margin: 6px 0 0 }
+.wp-cost { width: 100%; border-collapse: collapse; font-size: 14px; font-variant-numeric: tabular-nums }
+.wp-cost th, .wp-cost td { text-align: left; padding: 6px 4px; border-top: 1px solid var(--line); vertical-align: top }
+.wp-cost th:nth-child(n+2), .wp-cost td:nth-child(n+2) { text-align: right; white-space: nowrap }
+.wp-cost thead th { color: var(--muted); font-size: 12px; font-weight: 600; border-top: 0 }
+.wp-cost tfoot td { font-weight: 700 }
+.wp-cost .ttl { all: unset; cursor: pointer; overflow-wrap: anywhere } .wp-cost .ttl:focus-visible { outline: 2px solid var(--accent); border-radius: 4px }
+.wp-day.today { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) }
+.wp-day .dt { font: 400 14px var(--body); color: var(--muted) }
+.wp-meal { grid-template-columns: auto minmax(0, 1fr) auto }
+.wp-ck { width: 44px; height: 44px; border-radius: 50%; border: 2px solid var(--line); background: var(--surface); color: transparent; font-size: 20px; line-height: 1; cursor: pointer; display: grid; place-items: center; padding: 0 }
+.wp-ck[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink) }
+.wp-ck:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+.wp-ck-gap { width: 44px } .wp-ck-gap.none { width: 0 }
+.wp-meal.cooked .ttl { color: var(--muted) }
+.wp-notebox > summary { cursor: pointer; font-size: 13px; color: var(--muted); min-height: 32px; display: flex; align-items: center }
+.wp-notebox[open] > summary { margin-bottom: 4px }
+/* Wochenleiste oben */
+.wp-seg button { min-height: 40px; font-size: 14px }
+.wp-bar { display: grid; gap: 10px; padding: 12px }
+.wp-bar-h { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; gap: 6px }
+.wp-bar-h h2 { margin: 0; text-align: center; font-size: 1.15rem }
+.wp-bar-h .btn { min-height: 44px; min-width: 44px; padding: 0; font-size: 20px; line-height: 1 }
+.wp-tiles, .wp-pick { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px }
+.wp-tile { display: grid; justify-items: center; gap: 1px; padding: 6px 0 5px; min-height: 58px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); font: 600 15px var(--body); cursor: pointer }
+.wp-tile .wd { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .04em }
+.wp-tile .mk { display: flex; gap: 2px; min-height: 7px; align-items: center }
+.wp-tile .mk i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent) }
+.wp-tile .mk i.p { background: transparent; border: 1.5px solid var(--muted) }
+.wp-tile.today { border: 2px solid var(--accent) }
+.wp-tile.past:not([aria-pressed]) { opacity: .75 }
+.wp-tile[aria-current="true"] { background: var(--accent-soft) }
+.wp-tile[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
+.wp-tile[aria-pressed="true"] .wd { color: var(--accent-ink) }
+.wp-tile:disabled { opacity: .45; cursor: default }
+.wp-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px }
+.wp-bar-s { margin: 0; text-align: center; font-size: 13px }
+/* Plan starten */
+.wp-start { display: grid; gap: 12px }
+.wp-start-h { display: flex; justify-content: space-between; align-items: center; gap: 8px } .wp-start-h h2 { margin: 0; font-size: 1.15rem }
+.wp-start .flabel { display: block; margin-bottom: 6px }
+.wp-modes { display: grid; gap: 8px }
+.wp-mode { text-align: left; display: grid; gap: 2px; padding: 12px 14px; min-height: 56px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: 400 14px var(--body); cursor: pointer }
+.wp-mode b { font-size: 16px } .wp-mode span { color: var(--muted) }
+.wp-mode[aria-expanded="true"] { border: 2px solid var(--accent) }
+.wp-mode:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+#wpHelp { display: grid; gap: 10px } .wp-go { min-height: 48px; width: 100% }
+.wp-msg { margin: 0 } .wp-msg:empty { display: none }
+/* Tage als aufklappbare Bereiche */
+details.wp-day { padding: 0; display: block; scroll-margin-top: 96px } details.wp-day > summary { list-style: none; cursor: pointer; padding: 12px 14px; min-height: 44px; display: flex; gap: 8px; align-items: center }
+details.wp-day > summary::-webkit-details-marker { display: none }
+details.wp-day > summary::after { content: "▾"; color: var(--muted); margin-left: auto } details.wp-day[open] > summary::after { content: "▴" }
+details.wp-day > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: var(--r) }
+.wp-day .dh { display: grid; gap: 2px; min-width: 0 }
+.wp-day .dname { font: 700 1.05rem var(--display); display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline }
+.wp-day .dsum { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums }
+.wp-day .dmeals { font-size: 13px; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.wp-day[open] .dmeals { display: none }
+.wp-day.off .dname { color: var(--muted) }
+.wp-dbody { display: grid; gap: 8px; padding: 0 14px 12px }
+.wp-dbody .tot { margin: 0 }
+.wp-meal.empty .note { display: block }
+.wp-days { grid-template-columns: minmax(0, 1fr) }
+#dlg .wp-addbox { margin: 4px 0 } #dlg .wp-addbox > summary { list-style: none; display: block; text-align: center; min-height: 44px; line-height: 24px }
+#dlg .wp-addbox > summary::-webkit-details-marker { display: none }
+#dlg .wp-addf { display: grid; gap: 8px; padding: 10px 2px } #dlg .wp-addf label { display: grid; gap: 4px; font-weight: 600 } #dlg .wp-addf select { min-height: 44px; font: inherit }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap }
 `;
 
-let S = load("wp-settings", null), plan = load("wp-plan", null), wchecked = load("wp-checked", {}), notes = load("wp-notes", {});
+let S = load("wp-settings", null), wchecked = load("wp-checked", {}), notes = load("wp-notes", {});
 S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), S || {});
 if (!Array.isArray(S.sport) || S.sport.length !== 7) S.sport = JSON.parse(JSON.stringify(DEFAULTS.sport));
 function load(k, def) { try { const v = JSON.parse(localStorage.getItem(k)); return v ?? def } catch (e) { return def } }
 function store(k, v) { try { localStorage.setItem(k, JSON.stringify(v)) } catch (e) {} }
 const g = id => doc.getElementById(id);
-const E = () => engine({R: root.R || R, ratings: typeof ratings !== "undefined" ? ratings : {}, seasonScore: root.seasonScore});
+/* Datum: jeder Plan gehört zu einer echten Kalenderwoche (Montag = plan.start) */
+const pad = n => String(n).padStart(2, "0");
+const iso = dt => `${dt.getFullYear()}-${pad(dt.getMonth() + 1)}-${pad(dt.getDate())}`;
+const parse = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (s, n) => { const dt = parse(s); dt.setDate(dt.getDate() + n); return iso(dt); };
+const monday = dt => { const x = new Date(dt.getFullYear(), dt.getMonth(), dt.getDate()); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return iso(x); };
+const today = () => iso(new Date());
+const dm = s => { const dt = parse(s); return `${dt.getDate()}.${dt.getMonth() + 1}.`; };
+/* Pläne je Woche: wp-plans = {"JJJJ-MM-TT" (Montag): plan}. wp-plan spiegelt den Plan der aktuellen Woche (für ältere Module). */
+let plans = load("wp-plans", null);
+if (!plans || typeof plans !== "object" || Array.isArray(plans)) {
+  plans = {}; const p0 = load("wp-plan", null);
+  if (p0 && Array.isArray(p0.days)) { p0.start ||= monday(p0.at ? new Date(p0.at) : new Date()); plans[p0.start] = p0; }
+}
+let wk = monday(new Date());               // angezeigte Woche (Montag)
+let plan = plans[wk] || null;              // Plan der angezeigten Woche
+const dateOf = d => addDays(wk, d);
+function savePlans() {
+  if (plan) plans[wk] = plan; else delete plans[wk];
+  const keep = addDays(monday(new Date()), -7 * 8);   // 8 Wochen zurück reichen (Verlauf steht im Kalender)
+  Object.keys(plans).forEach(k => { if (k < keep) delete plans[k]; });
+  store("wp-plans", plans); store("wp-plan", plans[monday(new Date())] || null);
+}
+let view = "woche", sumOpen = false, startOpen = false, startMode = "", openDays = new Set([today()]), pickDays = null;
+const KAL = () => root.KAL || null;
+/* Filter aus der Rezeptsuche (Filter-Blatt) als Vorgabe: gleiche Logik wie dort, „Gang“ regelt der Wochenplan selbst */
+function activeFilter() { try { return Object.keys(typeof sel !== "undefined" ? sel : {}).filter(t => !t.startsWith("gang:")); } catch (e) { return []; } }
+function allowFn() {
+  const ts = activeFilter(); if (!ts.length) return null;
+  const byDim = {}; ts.forEach(t => (byDim[t.split(":")[0]] ||= []).push(t));
+  const cl = typeof colls !== "undefined" ? colls : {};
+  return r => Object.keys(byDim).every(dd => dd === "sammlung" ? byDim[dd].some(t => (cl[t.slice(9)] || []).includes(r.id))
+    : dd === "ernaehrungsform" ? byDim[dd].every(t => r.tags.includes(t)) : byDim[dd].some(t => r.tags.includes(t)));
+}
+const filterLabel = () => activeFilter().map(t => t.startsWith("sammlung:") ? t.slice(9) : ((typeof L !== "undefined" && L[t]) || t.split(":")[1])).join(", ");
+/* Zuletzt geplant (Pläne der Nachbarwochen und der bisherige Plan dieser Woche) und zuletzt gekocht (Kalender, 4 Wochen) bekommen einen Malus */
+function recentMap() {
+  const m = {}, add = (id, p) => { m[id] = Math.max(m[id] || 0, p); };
+  Object.entries(plans).forEach(([k, p]) => { const dist = Math.abs(Math.round((parse(k) - parse(wk)) / (7 * 864e5)));
+    const pen = [4, 4, 3, 2][dist] || 0; if (pen && p && p.days) p.days.forEach(dd => Object.values(dd).forEach(x => add(x.id, pen))); });
+  const k = KAL(); if (k) Object.entries(k.recent(28)).forEach(([id, ago]) => add(id, ago <= 14 ? 3.5 : 1.5));
+  return m;
+}
+const E = (withRecent) => engine({R: root.R || R, ratings: typeof ratings !== "undefined" ? ratings : {}, seasonScore: root.seasonScore,
+  allow: S.useFilter ? allowFn() : null, recent: withRecent ? recentMap() : null});
 const byId = () => { const m = {}; R.forEach(r => m[r.id] = r); return m; };
 
 function mount() {
@@ -346,57 +506,139 @@ function mount() {
   const st = doc.createElement("style"); st.textContent = css; doc.head.appendChild(st);
   sec.innerHTML = `
   <div class="wp-grid">
-    <details class="panel" id="wpSet" ${plan ? "" : "open"}><summary>Vorgaben <span class="note" id="wpSetSum" style="font:400 13px var(--body)"></span></summary>
-      <form class="wp-form" id="wpForm" onsubmit="return false">
-        <div class="wp-row"><span class="flabel" id="wpGoalL">Ziel</span><div class="chips" role="group" aria-labelledby="wpGoalL" id="wpGoal"></div></div>
-        <div class="wp-row"><span class="flabel" id="wpDietL">Ernährung</span><div class="chips" role="group" aria-labelledby="wpDietL" id="wpDiet"></div></div>
-        <div class="wp-row"><span class="flabel" id="wpOptL">Wünsche</span><div class="chips" role="group" aria-labelledby="wpOptL" id="wpOpt"></div></div>
-        <div class="wp-row"><span class="flabel" id="wpSlotL">Mahlzeiten</span><div class="chips" role="group" aria-labelledby="wpSlotL" id="wpSlots"></div></div>
-        <div class="wp-row"><label class="flabel" for="wpKcal">Grundbedarf</label><div><input type="number" id="wpKcal" min="1200" max="5000" step="50" inputmode="numeric"> <span class="note">kcal am Tag ohne Sport</span></div></div>
-        <div class="wp-row"><label class="flabel" for="wpKg">Gewicht</label><div><input type="number" id="wpKg" min="35" max="200" step="1" inputmode="numeric" placeholder="optional"> <span class="note">kg, für das Eiweißziel</span></div></div>
-        <div class="wp-row" style="align-items:start"><span class="flabel" style="padding-top:10px">Training</span><div class="wp-sport" id="wpSport"></div></div>
-        <p class="note" style="margin:0">Sport-Kalorien je Stunde aus deinen Strava-Aktivitäten: Rad ca. 500, Laufen ca. 650, Kraft ca. 550 kcal (Schwimmen geschätzt 500).</p>
-      </form>
-    </details>
-    <div class="wp-actions"><button class="btn primary" type="button" id="wpGo">Neuen Wochenplan erstellen</button>
+  <div class="wp-seg" role="group" aria-label="Ansicht"><button type="button" data-view="woche" aria-pressed="true">Woche</button><button type="button" data-view="kal" aria-pressed="false">Monat</button></div>
+  <div class="wp-grid" id="wpWeekV">
+    <section class="panel wp-bar" aria-labelledby="wpTitle">
+      <div class="wp-bar-h"><button type="button" class="btn" data-wk="-1" aria-label="Vorige Woche">‹</button>
+        <h2 id="wpTitle" aria-live="polite"></h2>
+        <button type="button" class="btn" data-wk="1" aria-label="Nächste Woche">›</button></div>
+      <div class="wp-tiles" id="wpTiles"></div>
+      <p class="wp-bar-s note" id="wpBarS"></p>
+    </section>
+    <section class="panel wp-start" id="wpStart" aria-labelledby="wpStartH" hidden>
+      <div class="wp-start-h"><h2 id="wpStartH">Plan starten</h2><button type="button" class="btn" id="wpStartX" hidden>Abbrechen</button></div>
+      <div><span class="flabel" id="wpPickL">Welche Tage?</span><div class="wp-pick" role="group" aria-labelledby="wpPickL" id="wpPick"></div></div>
+      <div class="wp-modes" role="group" aria-label="Wie planen?">
+        <button type="button" class="wp-mode" data-mode="help"><b>Hilf mir planen</b><span>Sag, worauf du Lust hast: Ziel, Ernährung, Zeit, Training. Dann planen wir.</span></button>
+        <button type="button" class="wp-mode" data-mode="surprise"><b>Überraschen lassen</b><span>Sofort ein Plan nach deinen gespeicherten Vorgaben.</span></button>
+        <button type="button" class="wp-mode" data-mode="self"><b>Selbst planen</b><span>Leere Tage: Gerichte im Rezept über „Zum Wochenplan“ eintragen oder je Mahlzeit einen Vorschlag holen.</span></button>
+      </div>
+      <div id="wpHelp" hidden>
+        <details class="panel" id="wpSet" open><summary>Vorgaben <span class="note" id="wpSetSum" style="font:400 13px var(--body)"></span></summary>
+        <form class="wp-form" id="wpForm" onsubmit="return false">
+          <div class="wp-row"><span class="flabel" id="wpGoalL">Ziel</span><div class="chips" role="group" aria-labelledby="wpGoalL" id="wpGoal"></div></div>
+          <div class="wp-row"><span class="flabel" id="wpDietL">Ernährung</span><div class="chips" role="group" aria-labelledby="wpDietL" id="wpDiet"></div></div>
+          <div class="wp-row"><span class="flabel" id="wpOptL">Wünsche</span><div><div class="chips" role="group" aria-labelledby="wpOptL" id="wpOpt"></div><p class="note" id="wpFiltNote" style="margin:6px 0 0"></p></div></div>
+          <div class="wp-row"><span class="flabel" id="wpSlotL">Mahlzeiten</span><div class="chips" role="group" aria-labelledby="wpSlotL" id="wpSlots"></div></div>
+          <div class="wp-row"><label class="flabel" for="wpKcal">Grundbedarf</label><div><input type="number" id="wpKcal" min="1200" max="5000" step="50" inputmode="numeric"> <span class="note">kcal am Tag ohne Sport</span></div></div>
+          <div class="wp-row"><label class="flabel" for="wpKg">Gewicht</label><div><input type="number" id="wpKg" min="35" max="200" step="1" inputmode="numeric" placeholder="optional"> <span class="note">kg, für das Eiweißziel</span></div></div>
+          <div class="wp-row" style="align-items:start"><span class="flabel" style="padding-top:10px">Training</span><div class="wp-sport" id="wpSport"></div></div>
+          <p class="note" style="margin:0">Sport-Kalorien je Stunde aus deinen Strava-Aktivitäten: Rad ca. 500, Laufen ca. 650, Kraft ca. 550 kcal (Schwimmen geschätzt 500).</p>
+        </form></details>
+        <button class="btn primary wp-go" type="button" id="wpGo">Plan erstellen</button>
+      </div>
+    </section>
+    <div class="wp-actions" id="wpAct">
+      <button class="btn" type="button" id="wpNew">Neu planen</button>
       <div class="persons" role="group" aria-labelledby="wpPersL" style="margin:0"><span id="wpPersL">Für</span>
         <button class="round small" type="button" id="wpPMinus" aria-label="Eine Person weniger">−</button><output id="wpPN" aria-live="polite"></output>
         <button class="round small" type="button" id="wpPPlus" aria-label="Eine Person mehr">+</button><span id="wpPTxt"></span></div>
-      <span class="note" id="wpMsg" aria-live="polite"></span></div>
-    <div class="panel" id="wpSum" hidden></div>
+    </div>
+    <p class="note wp-msg" id="wpMsg" aria-live="polite"></p>
+    <details class="panel" id="wpSum" hidden></details>
     <div class="wp-days" id="wpDays"></div>
     <div class="panel shop" id="wpShop" hidden></div>
+  </div>
+  <div id="wpCalV" hidden></div>
   </div>`;
   buildForm();
-  g("wpGo").onclick = () => { if (!R.length) return; plan = E().generate(S); store("wp-plan", plan); wchecked = {}; store("wp-checked", wchecked);
-    g("wpSet").open = false; render(); g("wpMsg").textContent = "Neuer Plan erstellt."; g("wpSum").focus && g("wpSum").scrollIntoView({block: "start", behavior: "smooth"}); };
+  sec.querySelector(".wp-seg").onclick = e => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); };
+  g("wpSum").addEventListener("toggle", () => { sumOpen = g("wpSum").open; });
+  // Wochenleiste: blättern, Tag antippen = Tag aufklappen
+  sec.querySelector(".wp-bar").onclick = e => {
+    const w = e.target.closest("[data-wk]"), t = e.target.closest("[data-tile]");
+    if (w) { goWeek(addDays(wk, 7 * +w.dataset.wk)); const b = sec.querySelector(`[data-wk="${w.dataset.wk}"]`); if (b) b.focus(); }
+    if (t) showDay(t.dataset.tile, true);
+  };
+  // Plan starten
+  g("wpPick").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b || b.disabled) return; const d = +b.dataset.pick;
+    pickDays[d] = !pickDays[d]; b.setAttribute("aria-pressed", pickDays[d]); updPick(); };
+  sec.querySelector(".wp-modes").onclick = e => { const b = e.target.closest("[data-mode]"); if (!b) return;
+    if (!pickDays.some(Boolean)) { g("wpMsg").textContent = "Bitte zuerst mindestens einen Tag wählen."; return; }
+    if (b.dataset.mode === "help") { startMode = startMode === "help" ? "" : "help"; renderStart(); if (startMode) g("wpSet").querySelector("summary").focus(); return; }
+    if (b.dataset.mode === "surprise") create(true);
+    if (b.dataset.mode === "self") create(false);
+  };
+  g("wpGo").onclick = () => create(true);
+  g("wpNew").onclick = () => { startOpen = true; startMode = ""; pickDays = null; render(); g("wpStartH").setAttribute("tabindex", "-1"); g("wpStartH").focus(); };
+  g("wpStartX").onclick = () => { startOpen = false; render(); g("wpNew").focus(); };
   g("wpPMinus").onclick = () => { setPersons(persons - 1); render(); };
   g("wpPPlus").onclick = () => { setPersons(persons + 1); render(); };
+  g("wpDays").addEventListener("toggle", e => { const x = e.target; if (!x.dataset || !x.dataset.date) return; x.open ? openDays.add(x.dataset.date) : openDays.delete(x.dataset.date); renderBar(); }, true);
   g("wpDays").onclick = e => {
-    const o = e.target.closest("[data-open]"), s = e.target.closest("[data-swap]"), u = e.target.closest("[data-out]");
-    if (u) { const [d, slot] = u.dataset.out.split("|"), m = plan.days[+d][slot]; if (!m) return; m.out = !m.out; store("wp-plan", plan); render();
+    const o = e.target.closest("[data-open]"), s = e.target.closest("[data-swap]"), u = e.target.closest("[data-out]"), c = e.target.closest("[data-ck]"), x = e.target.closest("[data-del]"), on = e.target.closest("[data-dayon]");
+    if (on) { const d = +on.dataset.dayon; plan.on = plan.on || Array(7).fill(true); plan.on[d] = true; plan.days[d] = plan.days[d] || {};
+      const e2 = E(true); e2.slotsOf(S, e2.dayTarget(S, d)).forEach(sl => e2.swap(plan, S, d, sl)); savePlans(); render(); focusDay(d); g("wpMsg").textContent = `${DAYS[d]} geplant.`; return; }
+    if (c) { const [d, slot] = c.dataset.ck.split("|"), m = plan.days[+d][slot], r = byId()[m.id], k = KAL(); if (!k || !r) return;
+      const ok = k.toggle({date: dateOf(+d), id: r.id, s: slot, t: r.t, f: m.f}); render();
+      const b = doc.querySelector(`[data-ck="${d}|${slot}"]`); if (b) b.focus();
+      g("wpMsg").textContent = ok ? `${r.t}: als gekocht im Kalender eingetragen.` : `${r.t}: aus dem Kalender entfernt.`; return; }
+    if (x) { const [d, slot] = x.dataset.del.split("|"); delete plan.days[+d][slot]; savePlans(); render(); focusDay(+d);
+      g("wpMsg").textContent = `${SLOT[slot]} am ${DAYS[d]} entfernt.`; return; }
+    if (u) { const [d, slot] = u.dataset.out.split("|"), m = plan.days[+d][slot]; if (!m) return; m.out = !m.out; savePlans(); render();
       const b = doc.querySelector(`[data-out="${d}|${slot}"]`); if (b) b.focus();
       g("wpMsg").textContent = m.out ? `${SLOT[slot]} am ${DAYS[d]}: auswärts, kommt nicht auf die Einkaufsliste.` : `${SLOT[slot]} am ${DAYS[d]} wird wieder gekocht.`; return; }
     if (o) openR(R.find(r => r.id === o.dataset.open));
-    if (s) { const [d, slot] = s.dataset.swap.split("|"); if (E().swap(plan, S, +d, slot)) { store("wp-plan", plan); render();
-      const b = doc.querySelector(`[data-swap="${d}|${slot}"]`); if (b) b.focus(); g("wpMsg").textContent = `${SLOT[slot]} am ${DAYS[d]} getauscht.`; } }
+    if (s) { const [d, slot] = s.dataset.swap.split("|"), had = !!plan.days[+d][slot]; if (E(true).swap(plan, S, +d, slot)) { savePlans(); render();
+      const b = doc.querySelector(`[data-swap="${d}|${slot}"]`); if (b) b.focus(); g("wpMsg").textContent = `${SLOT[slot]} am ${DAYS[d]} ${had ? "getauscht" : "eingeplant"}.`; } }
   };
+  g("wpSum").onclick = e => { const o = e.target.closest("[data-open]"); if (o) openR(R.find(r => r.id === o.dataset.open)); };
   g("wpShop").onchange = e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? wchecked[k] = 1 : delete wchecked[k];
     e.target.closest("li").classList.toggle("done", e.target.checked); store("wp-checked", wchecked); };
   g("wpDays").oninput = e => { const d = e.target.dataset.note; if (d === undefined) return;
     const v = e.target.value.slice(0, 200); if (v.trim()) notes[d] = v; else delete notes[d]; store("wp-notes", notes); };
   g("wpShop").onclick = e => { if (e.target.id === "wpCopy") copyList(); if (e.target.id === "wpUncheck") { wchecked = {}; store("wp-checked", wchecked); render(); } };
 }
-
+/* Notizen hängen am Datum (früher am Wochentag) */
+function focusDay(d) { const s = g("wpday" + d); if (s) { s.open = true; s.querySelector("summary").focus(); } }
+function goWeek(w) { wk = w; plan = plans[wk] || null; startOpen = false; startMode = ""; pickDays = null; render(); }
+function showDay(date, focus) {
+  const w = monday(parse(date)); if (w !== wk) goWeek(w);
+  if (view !== "woche") setView("woche");
+  const d = Math.round((parse(date) - parse(wk)) / 864e5), el = g("wpday" + d);
+  if (!el) return;
+  openDays.add(date); el.open = true; renderBar();
+  el.scrollIntoView({block: "start", behavior: "smooth"});
+  if (focus) el.querySelector("summary").focus({preventScroll: true});
+}
+function create(auto) {
+  const on = pickDays.slice(), old = plan;
+  let np;
+  if (auto) { np = E(true).generate(Object.assign({}, S, {on})); }
+  else np = {days: Array.from({length: 7}, () => ({})), v: 2, at: new Date().toISOString(), relaxed: [], self: true};
+  np.start = wk; np.on = on;
+  // Bereits gekochte Gerichte dieser Woche bleiben im Plan stehen
+  const k = KAL();
+  if (old && k) old.days.forEach((dd, d) => Object.entries(dd).forEach(([s, m]) => { if (!on[d] && k.isCooked(dateOf(d), m.id, s)) { np.days[d][s] = m; } }));
+  plan = np; savePlans(); wchecked = {}; store("wp-checked", wchecked);
+  startOpen = false; startMode = ""; pickDays = null;
+  const first = on.findIndex(Boolean); openDays = new Set([first >= 0 ? dateOf(first) : today()]);
+  render();
+  const rl = (plan.relaxed || []).length;
+  g("wpMsg").textContent = auto ? ("Neuer Plan erstellt" + (rl ? ". Nicht alle Vorgaben ließen sich ganz einhalten, siehe „Woche im Überblick“." : old ? ", mit anderen Gerichten als zuletzt." : "."))
+    : "Leerer Plan angelegt. Hol dir je Mahlzeit einen Vorschlag oder trag Gerichte im Rezept über „Zum Wochenplan“ ein.";
+  g("wpTitle").scrollIntoView({block: "start", behavior: "smooth"});
+}
 function chipsHtml(list, isOn, attr) { return list.map(([k, l]) => `<button type="button" class="chip" ${attr}="${k}" aria-pressed="${isOn(k)}">${l}</button>`).join(""); }
 function buildForm() {
-  const OPTS = [["guenstig", "Kostengünstig"], ["schnell", "Unter der Woche schnell (≤ 30 Min.)"], ["reste", "Reste einplanen (abends doppelt, mittags Rest)"]];
+  const OPTS = [["guenstig", "Kostengünstig (bis 2 € je Portion)"], ["schnell", "Unter der Woche schnell (≤ 30 Min.)"], ["reste", "Reste einplanen (abends doppelt, mittags Rest)"], ["useFilter", "Nur Rezepte aus meinem Filter"]];
   const sync = () => {
     g("wpGoal").innerHTML = chipsHtml(Object.entries(GOALS).map(([k, v]) => [k, v.l]), k => S.goal === k, "data-goal");
     g("wpDiet").innerHTML = chipsHtml(DIETS, k => S.diet.includes(k), "data-diet");
     g("wpOpt").innerHTML = chipsHtml(OPTS, k => !!S[k], "data-opt");
     g("wpSlots").innerHTML = chipsHtml(SLOTS, k => !!S.slots[k], "data-slot");
-    const sp = S.sport.filter(x => x.s).length;
+    const sp = S.sport.filter(x => x.s).length, fl = filterLabel();
+    g("wpFiltNote").textContent = S.useFilter ? (fl ? `Dein Filter: ${fl}.` : "Im Filter (Rezepte → Filter) ist gerade nichts gewählt, es gelten nur die Vorgaben hier.") : "";
     g("wpSetSum").textContent = `${GOALS[S.goal].l}${S.diet.length ? ", " + DIETS.filter(x => S.diet.includes(x[0])).map(x => x[1].toLowerCase()).join(", ") : ""}, ${sp ? sp + "× Training" : "kein Training"}`;
   };
   g("wpForm").onclick = e => {
@@ -437,58 +679,179 @@ function sportHint(T) {
   return `<p class="wp-hint">${parts.join(" ")}</p>`;
 }
 
+function setView(v) {
+  view = v;
+  doc.querySelectorAll("#v-plan .wp-seg [data-view]").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === v));
+  g("wpWeekV").hidden = v !== "woche"; g("wpCalV").hidden = v !== "kal";
+  if (v === "kal") { const k = KAL(); if (k) k.render(g("wpCalV")); else g("wpCalV").innerHTML = `<p class="note">Kalender wird geladen …</p>`; }
+  else render();
+}
+/* Für Kalender und Kalorienzähler: was ist an einem Datum geplant? (alle gespeicherten Wochen) */
+WP.plannedOn = isoDate => {
+  if (typeof R === "undefined" || !R.length) return [];
+  const w = monday(parse(isoDate)), p = plans[w]; if (!p) return [];
+  const d = Math.round((parse(isoDate) - parse(w)) / 864e5); if (!p.days[d]) return [];
+  const M = byId(), T = E().dayTarget(S, d);
+  return Object.entries(p.days[d]).sort((a, b) => SLOTS.findIndex(x => x[0] === a[0]) - SLOTS.findIndex(x => x[0] === b[0]))
+    .filter(([, m]) => M[m.id]).map(([slot, m]) => ({id: m.id, s: slot, label: slotLabel(slot, T), t: M[m.id].t, out: !!m.out, rest: !!m.rest, f: m.f}));
+};
+WP.hasPlan = isoDate => !!plans[monday(parse(isoDate))];
+WP.weekOf = () => plan ? {start: wk, end: addDays(wk, 6)} : null;
+WP.showDay = isoDate => showDay(isoDate, true);
+/* Aus dem Rezept: Gericht an einem Tag eintragen (legt bei Bedarf einen leeren Plan für die Woche an) */
+WP.addTo = (id, isoDate, slot) => {
+  const w = monday(parse(isoDate)), d = Math.round((parse(isoDate) - parse(w)) / 864e5);
+  let p = plans[w];
+  if (!p) { p = plans[w] = {days: Array.from({length: 7}, () => ({})), v: 2, at: new Date().toISOString(), start: w, relaxed: [], self: true, on: Array(7).fill(false)}; }
+  if (p.on) p.on[d] = true;
+  p.days[d][slot] = {id, f: 1};
+  if (w === wk) plan = p;
+  const keepWk = wk, keepPlan = plan; wk = w; plan = p; savePlans(); wk = keepWk; plan = plans[wk] || keepPlan;
+  openDays.add(isoDate);
+  if (!g("v-plan").hidden && view === "woche") render();
+};
+const slotLabel = (slot, T) => slot === "sn" && T.snackRole ? (T.snackRole === "unterwegs" ? "Snack für unterwegs" : "Snack vor dem Training") : SLOT[slot];
+const eur = n => n.toFixed(2).replace(".", ",") + " €";
+const MON = ["Jänner", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+const DS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
+const dayOn = d => !plan || !plan.on || plan.on[d] || Object.keys(plan.days[d] || {}).length;
+
+function weekTitle() {
+  const ps = parse(wk), pe = parse(addDays(wk, 6));
+  return `${ps.getDate()}.${ps.getMonth() !== pe.getMonth() ? " " + MON[ps.getMonth()] : ""}–${pe.getDate()}. ${MON[pe.getMonth()]}${pe.getFullYear() !== new Date().getFullYear() ? " " + pe.getFullYear() : ""}`;
+}
+/* Wochenleiste oben: sieben Datums-Kacheln mit Punkten (● gekocht, ○ geplant) */
+function renderBar() {
+  const td = today(), k = KAL(), cur = monday(new Date());
+  g("wpTitle").textContent = weekTitle();
+  let planned = 0, cooked = 0;
+  g("wpTiles").innerHTML = DAYS.map((name, d) => {
+    const date = dateOf(d), dt = parse(date), dd = plan && plan.days[d] || {};
+    const meals = Object.entries(dd).filter(([, m]) => !m.out);
+    const ck = k ? (k.list(date) || []).length : 0, open = meals.filter(([s, m]) => !(k && k.isCooked(date, m.id, s))).length;
+    planned += meals.length; cooked += k ? meals.filter(([s, m]) => k.isCooked(date, m.id, s)).length : 0;
+    const lab = `${name}, ${dt.getDate()}. ${MON[dt.getMonth()]}${date === td ? ", heute" : ""}${ck ? `, ${ck} gekocht` : ""}${open ? `, ${open} geplant` : ""}`;
+    return `<button type="button" data-tile="${date}" class="wp-tile${date === td ? " today" : ""}${date < td ? " past" : ""}" aria-label="${lab}" aria-current="${openDays.has(date) ? "true" : "false"}">
+      <span class="wd" aria-hidden="true">${DS[d]}</span><span class="dn" aria-hidden="true">${dt.getDate()}</span>
+      <span class="mk" aria-hidden="true">${"<i></i>".repeat(Math.min(ck, 3))}${"<i class='p'></i>".repeat(Math.min(open, Math.max(0, 3 - Math.min(ck, 3))))}</span></button>`;
+  }).join("");
+  const rel = wk === cur ? "Diese Woche" : wk === addDays(cur, 7) ? "Nächste Woche" : wk === addDays(cur, -7) ? "Letzte Woche" : "";
+  g("wpBarS").textContent = [rel, !plan ? (wk < cur ? "kein Plan" : "noch kein Plan") : !planned ? "Plan noch leer" : wk > cur ? `${planned} Mahlzeiten geplant` : `${cooked} von ${planned} Mahlzeiten gekocht`].filter(Boolean).join(" · ");
+}
+function updPick() {
+  const n = pickDays.filter(Boolean).length;
+  g("wpGo").textContent = n === 7 ? "Plan erstellen (7 Tage)" : `Plan erstellen (${n} ${n === 1 ? "Tag" : "Tage"})`;
+}
+function renderStart() {
+  const td = today();
+  if (!pickDays) pickDays = DAYS.map((_, d) => dateOf(d) >= td);
+  g("wpPick").innerHTML = DAYS.map((name, d) => { const date = dateOf(d), past = date < td;
+    return `<button type="button" class="wp-tile" data-pick="${d}" aria-pressed="${!!pickDays[d]}" ${past ? "disabled" : ""} aria-label="${name}, ${dm(date)}${past ? ", vorbei" : ""}">
+      <span class="wd" aria-hidden="true">${DS[d]}</span><span class="dn" aria-hidden="true">${parse(date).getDate()}</span></button>`; }).join("");
+  g("wpHelp").hidden = startMode !== "help";
+  g("wpStart").querySelector('[data-mode="help"]').setAttribute("aria-expanded", String(startMode === "help"));
+  g("wpStartX").hidden = !plan;
+  updPick();
+}
+
+function costRows(M, N) {
+  const rows = {};
+  plan.days.forEach((dd, d) => Object.values(dd).forEach(m => { const r = M[m.id]; if (!r || m.out) return;
+    const x = rows[r.id] ||= {r, port: 0, days: []}; x.port += m.f * N; if (!x.days.includes(DS[d])) x.days.push(DS[d]); }));
+  return Object.values(rows).map(x => ({...x, pp: x.r.n[6] || 0, sum: (x.r.n[6] || 0) * x.port})).sort((a, b) => b.sum - a.sum);
+}
+
 function render() {
   const N = persons;
   g("wpPN").textContent = N; g("wpPTxt").textContent = N === 1 ? "Person" : "Personen";
   g("wpPMinus").disabled = N <= 1; g("wpPPlus").disabled = N >= 20;
+  if (view === "kal") { const k = KAL(); if (k) k.render(g("wpCalV")); return; }
   if (!R.length) { g("wpMsg").textContent = "Rezepte werden geladen …"; return; }
-  if (!plan) { g("wpDays").innerHTML = `<div class="empty" style="grid-column:1/-1"><p>Wähle oben deine Vorgaben und tippe auf „Neuen Wochenplan erstellen“.</p></div>`;
-    g("wpSum").hidden = g("wpShop").hidden = true; return; }
+  const td = today(), past = addDays(wk, 6) < td, k = KAL();
+  renderBar();
+  const showStart = !past && (!plan || startOpen);
+  g("wpStart").hidden = !showStart; if (showStart) renderStart();
+  g("wpAct").hidden = !plan;
+  g("wpNew").hidden = past;
+  if (!plan) {
+    g("wpSum").hidden = g("wpShop").hidden = true;
+    if (past) {   // vergangene Woche ohne Plan: was wurde gekocht?
+      g("wpDays").innerHTML = `<div class="panel" style="grid-column:1/-1"><h3 style="margin:0 0 6px">Gekocht in dieser Woche</h3>${k ? (() => {
+        const rows = DAYS.map((n, d) => [n, k.list(dateOf(d))]).filter(x => x[1].length);
+        return rows.length ? `<ul class="kal-hist">${rows.map(([n, l]) => `<li><b>${n}</b>${l.map(e => esc(e.t)).join(", ")}</li>`).join("")}</ul>` : `<p class="note" style="margin:0">Nichts abgehakt.</p>`; })() : ""}</div>`;
+    } else g("wpDays").innerHTML = "";
+    return;
+  }
   const M = byId(), e = E();
   // Rezepte, die es nicht mehr gibt oder die aussortiert wurden, ersetzen
   let fixed = 0;
   plan.days.forEach((dd, d) => Object.entries(dd).forEach(([s, m]) => { const r = M[m.id], x = typeof ratings !== "undefined" && ratings[m.id];
-    if (!r || !r.n || (x && x.verdict === "aussortieren")) { if (e.swap(plan, S, d, s)) fixed++; } }));
-  if (fixed) { store("wp-plan", plan); g("wpMsg").textContent = `${fixed} aussortierte Gerichte ersetzt.`; }
-  const x = e.stats(plan, S);
-  const ck = checks(x, S);
-  g("wpSum").hidden = false;
-  g("wpSum").innerHTML = `<h2>Woche im Überblick</h2>
+    if (!r || !r.n || (x && x.verdict === "aussortieren")) { if (e.swap(plan, S, d, s)) fixed++; else delete dd[s]; } }));
+  if (fixed) { savePlans(); g("wpMsg").textContent = `${fixed} aussortierte Gerichte ersetzt.`; }
+  const x = e.stats(plan, S), ck = checks(x, S);
+  // Woche im Überblick (eingeklappt): Ziele, gelockerte Vorgaben, Kosten pro Gericht
+  const okN = ck.slice(0, -1).filter(c => c[0]).length, cr = costRows(M, N), tot = cr.reduce((a, c) => a + c.sum, 0);
+  const rl = plan.relaxed || [], nd = x.nd || 1;
+  const sum = g("wpSum"); sum.hidden = !x.act.length; sum.open = sumOpen;
+  sum.innerHTML = `<summary><span class="sumt"><span>Woche im Überblick</span><span class="note">${okN} von ${ck.length - 1} Zielen · ca. ${eur(tot)} · ${x.distinct} Gerichte</span></span></summary>
+    <div class="wp-ov">
+    <h3>Ziele</h3>
     <ul class="wp-checks">${ck.map(([ok, t]) => `<li><span class="${ok ? "ok" : "no"}" aria-label="${ok ? "erfüllt" : "Hinweis"}">${ok ? "✓" : "!"}</span><span>${esc(t)}</span></li>`).join("")}</ul>
-    <p class="note" style="margin:0">Ca. ${(x.eur * N).toFixed(2).replace(".", ",")} € Zutaten für ${N} ${N === 1 ? "Person" : "Personen"} (Richtpreise). Nährwerte aus den Zutaten berechnet, Portionen sind auf dein Tagesziel angepasst.</p>`;
+    ${nd < 5 ? `<p class="note" style="margin:0">Plan für ${nd} ${nd === 1 ? "Tag" : "Tage"}: Wochen-Empfehlungen (Fisch, Fleisch, Hülsenfrüchte) werden erst ab 5 Tagen geprüft.</p>` : ""}
+    ${rl.length ? `<p class="wp-hint">Nicht genug passende Rezepte, darum dort gelockert: ${SLOTS.filter(([q]) => rl.some(z => z.s.includes(q))).map(([q, n]) => `<b>${n}</b>: ${rl.filter(z => z.s.includes(q)).map(z => esc(z.l)).join(", ")}`).join(". ")}.</p>` : ""}
+    <h3>Kosten pro Gericht</h3>
+    <p class="note" style="margin:0">Ca. ${eur(tot)} für ${N} ${N === 1 ? "Person" : "Personen"}, im Schnitt ${eur(tot / nd)} am Tag. Auswärts-Mahlzeiten sind nicht dabei.</p>
+    <div style="overflow-x:auto"><table class="wp-cost"><caption class="sr-only">Kosten pro Gericht für ${N} ${N === 1 ? "Person" : "Personen"}</caption>
+      <thead><tr><th scope="col">Gericht</th><th scope="col">Tage</th><th scope="col">je Portion</th><th scope="col">Summe</th></tr></thead>
+      <tbody>${cr.map(c => `<tr><td><button type="button" class="ttl" data-open="${esc(c.r.id)}">${esc(c.r.t)}</button></td><td>${c.days.join(", ")}</td><td>${c.pp ? eur(c.pp) : "–"}</td><td>${c.pp ? eur(c.sum) : "–"}</td></tr>`).join("")}</tbody>
+      <tfoot><tr><td>Woche gesamt</td><td></td><td></td><td>${eur(tot)}</td></tr></tfoot></table></div>
+    <p class="note" style="margin:0">Richtpreise aus den Zutaten. Nährwerte aus den Zutaten berechnet, Portionen sind auf dein Tagesziel angepasst.</p></div>`;
+  // Tage als aufklappbare Bereiche; Kopfzeile zeigt Datum, Gerichte und Stand
   g("wpDays").innerHTML = plan.days.map((dd, d) => {
-    const T = x.days[d].T, s = x.days[d];
-    const slots = e.slotsOf(S, T).filter(k => dd[k]).concat(Object.keys(dd).filter(k => !e.slotsOf(S, T).includes(k)));
-    return `<section class="wp-day" aria-labelledby="wpd${d}"><h3 id="wpd${d}">${DAYS[d]} ${T.sport ? `<span class="pill">${SPORTS[T.sport][0]}</span>` : ""}
-      <span class="tot">${fmt(s.kcal)} / ${fmt(T.kcal)} kcal · ${s.prot} g Eiweiß</span></h3>
-      ${sportHint(T)}
-      <label class="wp-note"><span class="sr-only" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Notiz für ${DAYS[d]}</span>
-        <input type="text" data-note="${d}" maxlength="200" placeholder="Notiz, z. B. auswärts essen, Gäste, Reste" value="${esc(notes[d] || "")}"></label>
-      <ul class="wp-meals">${slots.map(k => meal(dd[k], k, d, T, M)).join("")}</ul></section>`;
+    const T = x.days[d].T, s = x.days[d], date = dateOf(d), isToday = date === td, on = dayOn(d);
+    const want = e.slotsOf(S, T), slots = want.concat(Object.keys(dd).filter(q => !want.includes(q)));
+    const meals = slots.filter(q => dd[q]), done = k ? meals.filter(q => k.isCooked(date, dd[q].id, q)).length : 0;
+    const names = meals.map(q => esc(M[dd[q].id] ? M[dd[q].id].t : "")).filter(Boolean);
+    const head = `<summary><span class="dh"><span class="dname">${DAYS[d]} <span class="dt">${dm(date)}</span>${isToday ? ` <span class="pill">Heute</span>` : ""}${T.sport && on ? ` <span class="pill">${SPORTS[T.sport][0]}</span>` : ""}</span>
+      <span class="dsum">${on ? `${meals.length ? `${fmt(s.kcal)} kcal` : "noch leer"}${meals.length && date <= td && k ? ` · ${done}/${meals.length} gekocht` : ""}` : "nicht geplant"}</span>
+      ${names.length ? `<span class="dmeals">${names.join(" · ")}</span>` : ""}</span></summary>`;
+    const body = on ? `${sportHint(T)}
+      <p class="tot">${fmt(s.kcal)} / ${fmt(T.kcal)} kcal · ${s.prot} g Eiweiß</p>
+      <ul class="wp-meals">${slots.filter(q => dd[q] || want.includes(q)).map(q => dd[q] ? meal(dd[q], q, d, T, M, date <= td && k) : empty(q, d, T)).join("")}</ul>
+      <details class="wp-notebox"${notes[date] ? " open" : ""}><summary>${notes[date] ? "Notiz" : "Notiz hinzufügen"}</summary>
+        <label class="wp-note"><span class="sr-only">Notiz für ${DAYS[d]}</span>
+        <input type="text" data-note="${date}" maxlength="200" placeholder="z. B. Gäste, Reste, Einkauf" value="${esc(notes[date] || "")}"></label></details>`
+      : `<p class="note" style="margin:0">Dieser Tag ist nicht im Plan.</p>${date >= td ? `<button type="button" class="btn" data-dayon="${d}">${DAYS[d]} planen</button>` : ""}`;
+    return `<details class="wp-day${isToday ? " today" : ""}${on ? "" : " off"}" id="wpday${d}" data-date="${date}"${openDays.has(date) ? " open" : ""}>${head}<div class="wp-dbody">${body}</div></details>`;
   }).join("");
   renderShop(M);
 }
-
-function meal(m, slot, d, T, M) {
+function empty(slot, d, T) {
+  const label = slotLabel(slot, T);
+  return `<li class="wp-meal empty"><span class="wp-ck-gap none" aria-hidden="true"></span><div><span class="slot">${label}</span><span class="note">Noch frei</span></div>
+    <div class="btns"><button type="button" class="iconbtn" data-swap="${d}|${slot}" aria-label="${label} am ${DAYS[d]}: Vorschlag holen">Vorschlag</button></div></li>`;
+}
+function meal(m, slot, d, T, M, canCook) {
   const r = M[m.id]; if (!r) return "";
   const role = slot === "sn" ? T.snackRole : T.roles[slot];
   const h = role && T.sport ? r.sp.find(x => x[0] === T.sport && x[1] === (role === "unterwegs" ? "vorher" : role)) : null;
-  const label = slot === "sn" && T.snackRole ? (T.snackRole === "unterwegs" ? "Snack für unterwegs" : "Snack vor dem Training") : SLOT[slot];
+  const label = slotLabel(slot, T);
+  const done = !!(canCook && KAL().isCooked(dateOf(d), m.id, slot));
   const pills = [];
   if (m.out) pills.push(`<span class="pill warn">Auswärts, nicht auf der Einkaufsliste</span>`);
   if (m.rest) pills.push(`<span class="pill">Rest vom Vortag</span>`);
   if (m.double) pills.push(`<span class="pill">Doppelt kochen, Rest für morgen Mittag</span>`);
   if (h) pills.push(`<span class="pill ${RATE[h[2]] >= 1.2 ? "warn" : ""}" title="${esc(h[3])}">${role === "nachher" ? "Nach" : "Vor"} dem Training: ${esc(h[2])}</span>`);
-  return `<li class="wp-meal${m.out ? " out" : ""}"><div><span class="slot">${label}</span>
+  const ckb = canCook && !m.out ? `<button type="button" class="wp-ck" data-ck="${d}|${slot}" aria-pressed="${done}" aria-label="${label} am ${DAYS[d]} gekocht">✓</button>` : `<span class="wp-ck-gap${canCook ? "" : " none"}" aria-hidden="true"></span>`;
+  return `<li class="wp-meal${m.out ? " out" : ""}${done ? " cooked" : ""}">${ckb}<div><span class="slot">${label}${done ? " · gekocht" : ""}</span>
     <button type="button" class="ttl" data-open="${esc(r.id)}">${srcBadge(r, 16)} ${esc(r.t)}</button>
     <div class="facts"><span>${fmtF(m.f)} ${m.f === 1 ? "Portion" : "Portionen"}</span><span>${fmt(r.n[0] * m.f)} kcal</span><span>${Math.round(r.n[1] * m.f)} g Eiweiß</span>${r.tm && !m.rest ? `<span>${r.tm} Min.</span>` : ""}</div>
     ${pills.length ? `<div class="pills">${pills.join("")}</div>` : ""}</div>
     <div class="btns"><button type="button" class="iconbtn" data-swap="${d}|${slot}" aria-label="${label} am ${DAYS[d]} tauschen">Tauschen</button>
-    <button type="button" class="iconbtn" data-out="${d}|${slot}" aria-pressed="${!!m.out}" aria-label="${label} am ${DAYS[d]}: auswärts essen">Auswärts</button></div></li>`;
+    <button type="button" class="iconbtn" data-out="${d}|${slot}" aria-pressed="${!!m.out}" aria-label="${label} am ${DAYS[d]}: auswärts essen">Auswärts</button>
+    ${plan.self ? `<button type="button" class="iconbtn" data-del="${d}|${slot}" aria-label="${label} am ${DAYS[d]} entfernen">Entfernen</button>` : ""}</div></li>`;
 }
-
 /* Einkaufsliste: nur Kernzutaten, Vorrat und Optionales eingeklappt, je Posten das Gericht mit Tagen */
-const DS = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"];
 function shopItems(M) {
   const items = {}, cook = {};
   plan.days.forEach((dd, d) => Object.values(dd).forEach(m => { const r = M[m.id]; if (!r || m.out) return;
@@ -526,13 +889,43 @@ async function copyList() {
   catch (e) { g("wpCopyMsg").textContent = "Kopieren ging hier nicht. Liste bitte markieren und kopieren."; }
 }
 
+/* Im Rezept: „Zum Wochenplan“ – Tag und Mahlzeit wählen (Selbst planen) */
+let curR = null;
+function wrapOpen() {
+  if (typeof root.openR !== "function" || root.openR.__wp) return !!root.openR;
+  const o = root.openR; root.openR = function (r) { curR = r; return o.apply(this, arguments); }; root.openR.__wp = true; return true;
+}
+function addBox() {
+  const body = g("dlgbody"); if (!body || !curR || !g("pickT") || body.querySelector(".wp-addbox")) return;
+  const r = curR, td = today();
+  const def = r.tags.includes("gang:fruehstueck") ? "fr" : r.tags.includes("gang:snack") ? "sn" : "ab";
+  const box = doc.createElement("details"); box.className = "wp-addbox";
+  box.innerHTML = `<summary class="btn">Zum Wochenplan</summary><div class="wp-addf">
+    <label>Tag <select data-a="d">${Array.from({length: 14}, (_, i) => { const dt = addDays(td, i), x = parse(dt);
+      return `<option value="${dt}">${i === 0 ? "Heute" : i === 1 ? "Morgen" : DAYS[(x.getDay() + 6) % 7]}, ${dm(dt)}</option>`; }).join("")}</select></label>
+    <label>Mahlzeit <select data-a="s">${SLOTS.map(([k, l]) => `<option value="${k}" ${k === def ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+    <button type="button" class="btn primary" data-a="go">Eintragen</button><p class="note" aria-live="polite" style="margin:0"></p></div>`;
+  box.querySelector('[data-a="go"]').onclick = () => {
+    const dt = box.querySelector('[data-a="d"]').value, sl = box.querySelector('[data-a="s"]').value;
+    WP.addTo(r.id, dt, sl);
+    box.querySelector(".note").textContent = `Eingetragen: ${SLOT[sl]} ${dt === td ? "heute" : "am " + dm(dt)}`;
+  };
+  const bot = body.querySelector(":scope > .ab-dbot"), ck = body.querySelector(".kal-cooked");
+  body.insertBefore(box, ck || bot || null);
+}
 /* Einhängen: Tab-Anzeige über die bestehende showTab-Logik */
 function init() {
+  // Alte Notizen (je Wochentag) auf die Daten der aktuellen Woche übertragen
+  if (Object.keys(notes).some(k => /^\d$/.test(k))) { const m = monday(new Date()); Object.keys(notes).forEach(k => { if (/^\d$/.test(k)) { notes[addDays(m, +k)] ||= notes[k]; delete notes[k]; } }); store("wp-notes", notes); }
+  if (!load("wp-plans", null) && Object.keys(plans).length) savePlans();
   mount();
   const show = () => { if (!g("v-plan").hidden) render(); };
   doc.addEventListener("tab-shown", e => { if (e.detail === "plan") render(); });
   doc.querySelector(".tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) setTimeout(show, 0); });
   doc.addEventListener("saison-ready", () => show());
+  doc.addEventListener("kal-changed", () => { if (!g("v-plan").hidden && view === "woche") render(); });
+  if (!wrapOpen()) { let n = 0; const t = setInterval(() => { if (wrapOpen() || ++n > 40) clearInterval(t); }, 250); }
+  const body = g("dlgbody"); if (body) new MutationObserver(() => setTimeout(addBox, 0)).observe(body, {childList: true});
   let tries = 0; const wait = setInterval(() => { if ((typeof R !== "undefined" && R.length) || ++tries > 120) { clearInterval(wait); show(); } }, 250);
 }
 if (doc.readyState === "loading") doc.addEventListener("DOMContentLoaded", init); else init();

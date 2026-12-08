@@ -30,6 +30,11 @@ css.textContent = `
 .sz-month .round { width: 44px; height: 44px; font-size: 1.1rem }
 .sz-sec { margin: 18px 0 8px; display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap }
 .sz-sec h2 { font-size: 1.15rem } .sz-sec p { margin: 0 }
+details.sz-fold { border-top: 1px solid var(--line); margin-top: 12px } details.sz-fold > summary { cursor: pointer; list-style: none; padding: 10px 28px 10px 0; position: relative; min-height: 44px; margin: 0 }
+details.sz-fold > summary::-webkit-details-marker { display: none }
+details.sz-fold > summary::after { content: ""; position: absolute; right: 6px; top: 18px; width: 9px; height: 9px; border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted); transform: rotate(45deg) }
+details.sz-fold[open] > summary::after { transform: rotate(-135deg); top: 22px }
+details.sz-fold > .sz-grid, details.sz-fold > .sz-panel { margin-bottom: 12px }
 .sz-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 150px), 1fr)); gap: 10px }
 @media (min-width: 700px) { .sz-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)) } }
 .sz-item { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; text-align: left; font: inherit; color: inherit;
@@ -135,6 +140,7 @@ buildDims = function () { applyTags(); return _build.apply(this, arguments); };
 
 /* ---------- Ansicht ---------- */
 const sec = $("v-saison");
+const szOpen = {fr: true, la: false, gw: false, wo: false};   // aufgeklappte Bereiche, bleiben beim Monatswechsel
 function renderSaison() {
   if (!sec) return;
   if (!SZ.length) { sec.innerHTML = `<p class="note">Lade Saisonkalender …</p>`; return; }
@@ -149,8 +155,8 @@ function renderSaison() {
       ${strip(it)}
       <span class="sz-tags">${neu.includes(it.s) ? `<span class="pill">Neu</span>` : ""}${weg.includes(it.s) && it.fr.length < 12 ? `<span class="pill warn">Endet bald</span>` : ""}</span>
       ${t.length ? `<span class="note">Viel ${t.join(", ")}</span>` : ""}</button>`; };
-  const group = (title, hint, list) => list.length ? `<div class="sz-sec"><h2>${title} <span class="note" style="font-weight:400">(${list.length})</span></h2><p class="note">${hint}</p></div>
-    <div class="sz-grid">${list.map(card).join("")}</div>` : "";
+  const group = (key, title, hint, list) => list.length ? `<details class="sz-fold" data-fold="${key}" ${szOpen[key] ? "open" : ""}><summary class="sz-sec"><h2>${title} <span class="note" style="font-weight:400">(${list.length})</span></h2><p class="note">${hint}</p></summary>
+    <div class="sz-grid">${list.map(card).join("")}</div></details>` : "";
   const recs = R.filter(r => r.tags.includes("saison:jetzt") && !(ratings[r.id] && ratings[r.id].verdict === "aussortieren"));
   const pool = recs.filter(r => r.wk && r.st.length && r.status !== "pruefen"); for (let i = pool.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [pool[i], pool[j]] = [pool[j], pool[i]]; }
   const pick = pool.sort((a, b) => ((ratings[b.id] || {}).stars || 0) - ((ratings[a.id] || {}).stars || 0)).slice(0, 6);
@@ -168,19 +174,20 @@ function renderSaison() {
       <span><i style="background:repeating-linear-gradient(135deg,var(--accent) 0 2px,var(--accent-soft) 2px 5px)"></i>Lagerware</span>
       <span><i style="box-shadow:inset 0 0 0 1.5px var(--accent)"></i>Gewächshaus (AT)</span><span>Leiste = Jänner bis Dezember</span></div>
     <div class="sz-panel" style="margin-top:14px"><div class="dlg-head" style="flex-wrap:wrap"><h2 style="font-size:1.15rem">Rezepte für den ${MON[month]}</h2>
-      <div class="row-btns"><button class="btn primary" type="button" id="szCat">Alle ${recs.length} im Katalog</button><button class="btn" type="button" id="szSwipe">Saisonal wischen</button></div></div>
+      <div class="row-btns"><button class="btn primary" type="button" id="szCat">Alle ${recs.length} im Katalog</button><button class="btn" type="button" id="szSwipe">Saisonale Ideen</button></div></div>
       <p class="note" style="margin:0">Passt, wenn alle heimischen Obst- und Gemüse-Hauptzutaten im ${MON[month]} frisch oder vom Lager zu haben sind.</p>
       ${pick.length ? `<div class="sz-rgrid" id="szRecs" role="region" aria-label="Vorschläge, seitlich scrollbar" tabindex="0">${pick.map(card_).join("")}</div>` : ""}</div>
-    ${group("Frisch vom Feld", "Erntezeit in Österreich, am aromatischsten und meist günstig.", fr)}
-    ${group("Aus dem Lager", "Heimische Ernte, gut gelagert.", la)}
-    ${group("Aus heimischem Gewächshaus", "Geschützter Anbau außerhalb der Hauptsaison.", gw)}
-    <div class="sz-sec"><h2 id="szWoH">Wo steckt was?</h2><p class="note">Je 100 g, im Vergleich zum Tagesbedarf. Nur was im ${MON[month]} Saison hat${withImport ? " plus Importware" : ""}.</p></div>
+    ${group("fr", "Frisch vom Feld", "Erntezeit in Österreich, am aromatischsten und meist günstig.", fr)}
+    ${group("la", "Aus dem Lager", "Heimische Ernte, gut gelagert.", la)}
+    ${group("gw", "Aus heimischem Gewächshaus", "Geschützter Anbau außerhalb der Hauptsaison.", gw)}
+    <details class="sz-fold" data-fold="wo" ${szOpen.wo ? "open" : ""}><summary class="sz-sec"><h2 id="szWoH">Wo steckt was?</h2><p class="note">Je 100 g, im Vergleich zum Tagesbedarf. Nur was im ${MON[month]} Saison hat${withImport ? " plus Importware" : ""}.</p></summary>
     <div class="sz-panel">
       <div class="chips" role="group" aria-labelledby="szWoH">${NUT.map(n => `<button type="button" class="chip" data-nut="${n[0]}" aria-pressed="${nut === n[0]}">${n[1]}</button>`).join("")}</div>
       <label class="sz-check"><input type="checkbox" id="szImp" ${withImport ? "checked" : ""}> Auch Importware zeigen (Banane, Zitrusfrüchte …)</label>
       <div class="sz-bars" id="szRank"></div>
-    </div>
+    </div></details>
     <p class="note" style="margin-top:16px">Saisonzeiten für Österreich, redaktionell nach den üblichen Saisonkalendern (die umweltberatung, AMA); je nach Region und Wetter verschiebt sich die Ernte um ein paar Wochen. Nährwerte: USDA FoodData Central (SR Legacy, CC0), roh je 100 g.</p>`;
+  sec.querySelectorAll("details[data-fold]").forEach(x => x.addEventListener("toggle", () => { szOpen[x.dataset.fold] = x.open; }));
   renderRank();
 }
 const card_ = r => typeof card === "function" ? card(r) : `<button type="button" class="card" data-id="${esc(r.id)}"><div class="body"><h3>${esc(r.t)}</h3></div></button>`;
