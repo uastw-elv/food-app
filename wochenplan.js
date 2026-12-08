@@ -995,17 +995,24 @@ function renderShop(M) {
   const kern = items.filter(i => i.role === "k"), opt = items.filter(i => i.role === "o"), vor = items.filter(i => i.role === "v");
   const groups = [...CATS.map(c => c[0]), "Sonstiges"].map(c => [c, kern.filter(i => i.cat === c).sort((a, b) => a.name.localeCompare(b.name, "de"))]).filter(x => x[1].length);
   const sh = g("wpShop"); sh.hidden = !items.length; sh.open = shopOpen;
-  const left = kern.filter(i => !wchecked[i.key]).length;
-  sh.innerHTML = `<summary><span class="sumt"><span>Einkaufsliste</span><span class="note" id="wpShopN">${left ? `${left} von ${kern.length} noch zu kaufen` : "alles erledigt ✓"}</span></span></summary>
+  const left = kern.filter(i => !wchecked[i.key]).length, pr = weekPrice(M);
+  sh.innerHTML = `<summary><span class="sumt"><span>Einkaufsliste</span><span class="note"><span>ca. ${eur(pr.sum)} · </span><span id="wpShopN">${left ? `${left} von ${kern.length} noch zu kaufen` : "alles erledigt ✓"}</span></span></span></summary>
     <div class="dlg-head"><span class="sr-only">Einkaufsliste für die Woche</span><div class="row-btns"><button class="btn" type="button" id="wpCopy">Teilen</button><button class="btn" type="button" id="wpUncheck">Haken entfernen</button></div></div>
+    <p class="shop-price"><span>Geschätzter Wocheneinkauf</span><b>ca. ${eur(pr.sum)}</b><span class="note">${pr.n} Gerichte${pr.out ? `, ohne ${pr.out}× auswärts` : ""}${pr.miss ? `, ${pr.miss} ohne Preis` : ""}. Schätzung nach verbrauchter Menge, nicht nach Packungsgröße.</span></p>
     <p class="note" style="margin:0">Nur was du wirklich brauchst, für ${persons} ${persons === 1 ? "Person" : "Personen"}. Reste sind schon eingerechnet.</p><p class="note" id="wpCopyMsg" aria-live="polite" style="margin:0"></p>` +
     groups.map(([c, xs]) => `<h3>${c}</h3><ul>${xs.map(li).join("")}</ul>`).join("") +
     (vor.length ? `<details><summary class="note" style="cursor:pointer;margin-top:12px;min-height:32px">Im Vorrat prüfen (${vor.length})</summary><ul>${vor.map(li).join("")}</ul></details>` : "") +
     (opt.length ? `<details><summary class="note" style="cursor:pointer;margin-top:8px;min-height:32px">Optionale Empfehlungen (${opt.length})</summary><ul>${opt.map(li).join("")}</ul></details>` : "");
 }
+// Preis des Wocheneinkaufs: €/Portion × Portionen (Reste eingerechnet), Auswärts-Mahlzeiten zählen nicht
+function weekPrice(M) {
+  const cr = costRows(M, persons), miss = cr.filter(c => !c.pp).length;
+  const out = plan ? plan.days.reduce((a, dd) => a + Object.values(dd).filter(m => m.out).length, 0) : 0;
+  return {sum: cr.reduce((a, c) => a + c.sum, 0), n: cr.length, miss, out};
+}
 async function copyList() {
-  const items = shopItems(byId()).filter(i => i.role === "k" && !wchecked[i.key]);
-  const txt = `Einkaufsliste Wochenplan (${persons} P.)\n\n` + [...CATS.map(c => c[0]), "Sonstiges"].map(c => { const xs = items.filter(i => i.cat === c);
+  const M = byId(), items = shopItems(M).filter(i => i.role === "k" && !wchecked[i.key]);
+  const txt = `Einkaufsliste Wochenplan (${persons} P.), geschätzt ca. ${eur(weekPrice(M).sum)}\n\n` + [...CATS.map(c => c[0]), "Sonstiges"].map(c => { const xs = items.filter(i => i.cat === c);
     return xs.length ? c + "\n" + xs.map(i => `- ${i.name}${i.name !== amount(i) ? " (" + amount(i) + ")" : ""} – für ${i.dishes.join("; ")}`).join("\n") : ""; }).filter(Boolean).join("\n\n");
   if (navigator.share) { try { await navigator.share({title: "Einkaufsliste Wochenplan", text: txt}); g("wpCopyMsg").textContent = "Geteilt."; return; } catch (e) { if (e && e.name === "AbortError") return; } }
   try { await navigator.clipboard.writeText(txt); g("wpCopyMsg").textContent = "Kopiert. In Notizen oder Erinnerungen einfügen."; }
