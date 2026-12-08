@@ -370,7 +370,12 @@ const css = `
 .wp-week select { min-height: 44px; font: inherit }
 .wp-title { font-size: 1.15rem; margin: 4px 0 0 }
 #v-plan [hidden] { display: none !important }
-#wpSum > summary { align-items: center }
+#wpSum > summary, #wpShop > summary { align-items: center }
+#wpShop > summary { cursor: pointer; font-weight: 700; font-family: var(--display); font-size: 1.1rem; list-style: none; display: flex; justify-content: space-between; gap: 8px; min-height: 44px }
+#wpShop > summary::-webkit-details-marker { display: none }
+#wpShop > summary::after { content: "▾"; color: var(--muted) } #wpShop[open] > summary::after { content: "▴" }
+#wpShop > summary .sumt, #wpSum > summary .sumt { display: grid; gap: 2px } #wpShop > summary .note { font: 400 13px var(--body) }
+#wpShop[open] > summary { margin-bottom: 8px }
 #wpSum > summary .sumt { display: grid; gap: 2px } #wpSum > summary .sumt .note { font: 400 13px var(--body) }
 .wp-ov { display: grid; gap: 10px; margin-top: 6px }
 .wp-ov h3 { font-size: 1rem; margin: 6px 0 0 }
@@ -404,13 +409,30 @@ const css = `
 .wp-tile .mk i { width: 6px; height: 6px; border-radius: 50%; background: var(--accent) }
 .wp-tile .mk i.p { background: transparent; border: 1.5px solid var(--muted) }
 .wp-tile.today { border: 2px solid var(--accent) }
-.wp-tile.past:not([aria-pressed]) { opacity: .75 }
+.wp-tile.past:not([aria-pressed]) .dn { color: var(--muted) }
 .wp-tile[aria-current="true"] { background: var(--accent-soft) }
 .wp-tile[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); border-color: var(--accent) }
 .wp-tile[aria-pressed="true"] .wd { color: var(--accent-ink) }
 .wp-tile:disabled { opacity: .45; cursor: default }
 .wp-tile:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px }
-.wp-bar-s { margin: 0; text-align: center; font-size: 13px }
+/* Mehr-Zeile, Verschieben, Ziehen */
+.wp-more { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding-top: 4px }
+.wp-more[hidden] { display: none }
+.wp-more .iconbtn { min-height: 40px; min-width: 44px }
+.wp-more .wp-hold { flex-basis: 100%; margin: 0; font-size: 12px }
+.wp-mover { flex-basis: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end }
+.wp-mover label { display: grid; gap: 4px; font-size: 13px; font-weight: 600 } .wp-mover select { min-height: 44px; font: inherit }
+.wp-mover .btn { grid-column: 1 / -1; min-height: 44px }
+.wp-meal[data-drag] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none }
+.wp-meal.wp-dragging { opacity: .35 }
+.wp-ghost { position: fixed; left: 0; top: 0; z-index: 1000; pointer-events: none; background: var(--surface); border: 2px solid var(--accent); border-radius: 12px;
+  padding: 8px 10px; box-shadow: 0 10px 30px rgba(0,0,0,.25); list-style: none; opacity: .95 }
+.wp-ghost .btns, .wp-ghost .wp-more, .wp-ghost .wp-ck, .wp-ghost .wp-ck-gap { display: none }
+.wp-drop { outline: 3px dashed var(--accent); outline-offset: 2px; border-radius: 10px; background: var(--accent-soft) }
+body.wp-dragmode { -webkit-user-select: none; user-select: none; overscroll-behavior: none }
+.wp-bar-f { display: flex; justify-content: center; align-items: center; gap: 6px 12px; flex-wrap: wrap }
+.wp-bar-s { margin: 0; text-align: center; font-size: 13px } .wp-bar-f .btn { min-height: 36px; padding: 4px 12px }
+.wp-day.past:not(.today) > summary .dname, .wp-day.past:not(.today) > summary .dmeals { color: var(--muted) }
 /* Plan starten */
 .wp-start { display: grid; gap: 12px }
 .wp-start-h { display: flex; justify-content: space-between; align-items: center; gap: 8px } .wp-start-h h2 { margin: 0; font-size: 1.15rem }
@@ -472,7 +494,8 @@ function savePlans() {
   Object.keys(plans).forEach(k => { if (k < keep) delete plans[k]; });
   store("wp-plans", plans); store("wp-plan", plans[monday(new Date())] || null);
 }
-let view = "woche", sumOpen = false, startOpen = false, startMode = "", openDays = new Set([today()]), pickDays = null;
+let moreOpen = "", moverOpen = "";
+let view = "woche", sumOpen = false, shopOpen = false, startOpen = false, startMode = "", openDays = new Set([today()]), pickDays = null;
 const KAL = () => root.KAL || null;
 /* Filter aus der Rezeptsuche (Filter-Blatt) als Vorgabe: gleiche Logik wie dort, „Gang“ regelt der Wochenplan selbst */
 function activeFilter() { try { return Object.keys(typeof sel !== "undefined" ? sel : {}).filter(t => !t.startsWith("gang:")); } catch (e) { return []; } }
@@ -513,7 +536,7 @@ function mount() {
         <h2 id="wpTitle" aria-live="polite"></h2>
         <button type="button" class="btn" data-wk="1" aria-label="Nächste Woche">›</button></div>
       <div class="wp-tiles" id="wpTiles"></div>
-      <p class="wp-bar-s note" id="wpBarS"></p>
+      <div class="wp-bar-f"><p class="wp-bar-s note" id="wpBarS"></p><button type="button" class="btn" id="wpToday" hidden>Zu heute</button></div>
     </section>
     <section class="panel wp-start" id="wpStart" aria-labelledby="wpStartH" hidden>
       <div class="wp-start-h"><h2 id="wpStartH">Plan starten</h2><button type="button" class="btn" id="wpStartX" hidden>Abbrechen</button></div>
@@ -547,11 +570,11 @@ function mount() {
     <p class="note wp-msg" id="wpMsg" aria-live="polite"></p>
     <details class="panel" id="wpSum" hidden></details>
     <div class="wp-days" id="wpDays"></div>
-    <div class="panel shop" id="wpShop" hidden></div>
+    <details class="panel shop" id="wpShop" hidden></details>
   </div>
   <div id="wpCalV" hidden></div>
   </div>`;
-  buildForm();
+  buildForm(); initDrag();
   sec.querySelector(".wp-seg").onclick = e => { const b = e.target.closest("[data-view]"); if (b) setView(b.dataset.view); };
   g("wpSum").addEventListener("toggle", () => { sumOpen = g("wpSum").open; });
   // Wochenleiste: blättern, Tag antippen = Tag aufklappen
@@ -559,6 +582,7 @@ function mount() {
     const w = e.target.closest("[data-wk]"), t = e.target.closest("[data-tile]");
     if (w) { goWeek(addDays(wk, 7 * +w.dataset.wk)); const b = sec.querySelector(`[data-wk="${w.dataset.wk}"]`); if (b) b.focus(); }
     if (t) showDay(t.dataset.tile, true);
+    if (e.target.closest("#wpToday")) focusToday(true);
   };
   // Plan starten
   g("wpPick").onclick = e => { const b = e.target.closest("[data-pick]"); if (!b || b.disabled) return; const d = +b.dataset.pick;
@@ -583,7 +607,12 @@ function mount() {
       const ok = k.toggle({date: dateOf(+d), id: r.id, s: slot, t: r.t, f: m.f}); render();
       const b = doc.querySelector(`[data-ck="${d}|${slot}"]`); if (b) b.focus();
       g("wpMsg").textContent = ok ? `${r.t}: als gekocht im Kalender eingetragen.` : `${r.t}: aus dem Kalender entfernt.`; return; }
-    if (x) { const [d, slot] = x.dataset.del.split("|"); delete plan.days[+d][slot]; savePlans(); render(); focusDay(+d);
+    const mr = e.target.closest("[data-more]"), mvb = e.target.closest("[data-mover]"), mg = e.target.closest("[data-mvgo]");
+    if (mr) { const k2 = mr.dataset.more; moreOpen = moreOpen === k2 ? "" : k2; moverOpen = ""; render(); const b = doc.querySelector(`[data-more="${k2}"]`); if (b) b.focus(); return; }
+    if (mvb) { const k2 = mvb.dataset.mover; moverOpen = moverOpen === k2 ? "" : k2; render(); const f = doc.querySelector(moverOpen ? `.wp-mover select` : `[data-mover="${k2}"]`); if (f) f.focus(); return; }
+    if (mg) { const li = mg.closest(".wp-meal"), [fd, fs] = mg.dataset.mvgo.split("|");
+      moveMeal(+fd, fs, +li.querySelector('[data-mv="d"]').value, li.querySelector('[data-mv="s"]').value); return; }
+    if (x) { const [d, slot] = x.dataset.del.split("|"); moreOpen = moverOpen = ""; delete plan.days[+d][slot]; savePlans(); render(); focusDay(+d);
       g("wpMsg").textContent = `${SLOT[slot]} am ${DAYS[d]} entfernt.`; return; }
     if (u) { const [d, slot] = u.dataset.out.split("|"), m = plan.days[+d][slot]; if (!m) return; m.out = !m.out; savePlans(); render();
       const b = doc.querySelector(`[data-out="${d}|${slot}"]`); if (b) b.focus();
@@ -594,13 +623,94 @@ function mount() {
   };
   g("wpSum").onclick = e => { const o = e.target.closest("[data-open]"); if (o) openR(R.find(r => r.id === o.dataset.open)); };
   g("wpShop").onchange = e => { const k = e.target.dataset.k; if (!k) return; e.target.checked ? wchecked[k] = 1 : delete wchecked[k];
-    e.target.closest("li").classList.toggle("done", e.target.checked); store("wp-checked", wchecked); };
+    e.target.closest("li").classList.toggle("done", e.target.checked); store("wp-checked", wchecked);
+    const all = [...g("wpShop").querySelectorAll(':scope > h3 + ul input[data-k^="k|"]')], left = all.filter(x => !x.checked).length;
+    g("wpShopN").textContent = left ? `${left} von ${all.length} noch zu kaufen` : "alles erledigt ✓"; };
+  g("wpShop").addEventListener("toggle", () => { shopOpen = g("wpShop").open; });
   g("wpDays").oninput = e => { const d = e.target.dataset.note; if (d === undefined) return;
     const v = e.target.value.slice(0, 200); if (v.trim()) notes[d] = v; else delete notes[d]; store("wp-notes", notes); };
   g("wpShop").onclick = e => { if (e.target.id === "wpCopy") copyList(); if (e.target.id === "wpUncheck") { wchecked = {}; store("wp-checked", wchecked); render(); } };
 }
 /* Notizen hängen am Datum (früher am Wochentag) */
 function focusDay(d) { const s = g("wpday" + d); if (s) { s.open = true; s.querySelector("summary").focus(); } }
+/* Gericht verschieben: auf einen anderen Platz (ist er belegt, tauschen beide) */
+function moveMeal(fd, fs, td2, ts) {
+  if (!plan || (fd === td2 && fs === ts)) { moreOpen = moverOpen = ""; render(); return; }
+  const a = plan.days[fd][fs], b = plan.days[td2][ts], M = byId(); if (!a) return;
+  // Reste-Verknüpfung (abends doppelt -> nächster Mittag) passt nach dem Verschieben nicht mehr
+  const unlink = (m, d, s) => { if (!m) return;
+    if (m.rest && plan.days[d - 1] && plan.days[d - 1].ab) delete plan.days[d - 1].ab.double;
+    if (m.double && plan.days[d + 1] && plan.days[d + 1].mi && plan.days[d + 1].mi.rest) delete plan.days[d + 1].mi.rest;
+    delete m.rest; delete m.double; };
+  unlink(a, fd, fs); unlink(b, td2, ts);
+  plan.days[td2][ts] = a; if (b) plan.days[fd][fs] = b; else delete plan.days[fd][fs];
+  if (plan.on) plan.on[td2] = true;
+  moreOpen = moverOpen = ""; openDays.add(dateOf(td2)); savePlans(); render();
+  const el = doc.querySelector(`[data-pos="${td2}|${ts}"] .ttl`); if (el) el.focus({preventScroll: true});
+  g("wpMsg").textContent = `${M[a.id] ? M[a.id].t : "Gericht"}: verschoben auf ${DAYS[td2]}, ${SLOT[ts]}${b && M[b.id] ? `. ${M[b.id].t} ist dafür auf ${DAYS[fd]}, ${SLOT[fs]}` : ""}.`;
+}
+/* Lange halten und ziehen (Touch und Maus). Ziele: andere Plätze, Tageskopf, Kacheln der Wochenleiste */
+function initDrag() {
+  const days = g("wpDays"), bar = doc.querySelector(".wp-bar");
+  let hold = null, drag = null, sx = 0, sy = 0, over = null, scrollT = null;
+  const NOGO = "button:not(.ttl), a, input, select, label, summary, .wp-more";   // Titel darf man halten
+  let eat = 0;   // Klick nach dem Ziehen nicht als „Rezept öffnen“ werten
+  days.addEventListener("click", e => { if (Date.now() < eat) { e.preventDefault(); e.stopPropagation(); } }, true);
+  const targetAt = (x, y) => { const el = doc.elementFromPoint(x, y); if (!el) return null;
+    const pos = el.closest("[data-pos]"); if (pos && days.contains(pos)) return {el: pos, d: +pos.dataset.pos.split("|")[0], s: pos.dataset.pos.split("|")[1]};
+    const tile = el.closest("[data-tile]"); if (tile && bar.contains(tile)) return {el: tile, d: Math.round((parse(tile.dataset.tile) - parse(wk)) / 864e5)};
+    const day = el.closest("details.wp-day"); if (day) return {el: day.querySelector("summary"), d: +day.id.slice(5)};
+    return null; };
+  const mark = t => { if (over) over.classList.remove("wp-drop"); over = t ? t.el : null; if (over) over.classList.add("wp-drop"); };
+  function start(li, x, y) {
+    const [d, s] = li.dataset.pos.split("|");
+    const r = li.getBoundingClientRect(), gh = li.cloneNode(true);
+    gh.className = "wp-meal wp-ghost"; gh.removeAttribute("id"); gh.querySelectorAll("[id]").forEach(n => n.removeAttribute("id")); gh.setAttribute("aria-hidden", "true");
+    gh.style.width = r.width + "px"; doc.body.appendChild(gh);
+    drag = {li, d: +d, s, gh, dx: x - r.left, dy: y - r.top}; li.classList.add("wp-dragging"); doc.body.classList.add("wp-dragmode");
+    try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+    moveTo(x, y);
+    g("wpMsg").textContent = "Gericht wird verschoben. Auf einen Platz, einen Tag oder eine Kachel oben ziehen und loslassen.";
+  }
+  function moveTo(x, y) {
+    drag.gh.style.transform = `translate(${x - drag.dx}px, ${y - drag.dy}px)`;
+    mark(targetAt(x, y));
+    clearInterval(scrollT); const edge = 90, H = root.innerHeight;
+    if (y < edge + 60 || y > H - edge) scrollT = setInterval(() => root.scrollBy(0, y < edge + 60 ? -14 : 14), 16);
+  }
+  function end(x, y, cancel) {
+    clearTimeout(hold); hold = null; clearInterval(scrollT);
+    if (!drag) return;
+    const t = cancel ? null : targetAt(x, y), dr = drag; mark(null); eat = Date.now() + 500;
+    dr.gh.remove(); dr.li.classList.remove("wp-dragging"); doc.body.classList.remove("wp-dragmode"); drag = null;
+    if (!t || t.d < 0 || t.d > 6) { g("wpMsg").textContent = "Verschieben abgebrochen."; return; }
+    moveMeal(dr.d, dr.s, t.d, t.s || dr.s);
+  }
+  const down = (e, x, y) => { const li = e.target.closest("[data-drag]"); if (!li || e.target.closest(NOGO) || !days.contains(li)) return;
+    sx = x; sy = y; clearTimeout(hold); hold = setTimeout(() => { hold = null; start(li, sx, sy); }, 450); };
+  days.addEventListener("touchstart", e => { if (e.touches.length === 1) down(e, e.touches[0].clientX, e.touches[0].clientY); }, {passive: true});
+  doc.addEventListener("touchmove", e => { const t = e.touches[0];
+    if (drag) { e.preventDefault(); moveTo(t.clientX, t.clientY); }
+    else if (hold && Math.hypot(t.clientX - sx, t.clientY - sy) > 8) { clearTimeout(hold); hold = null; } }, {passive: false});
+  doc.addEventListener("touchend", e => { const t = e.changedTouches[0]; end(t.clientX, t.clientY); });
+  doc.addEventListener("touchcancel", () => end(0, 0, true));
+  days.addEventListener("contextmenu", e => { if (drag || e.target.closest("[data-drag]")) e.preventDefault(); });
+  days.addEventListener("mousedown", e => { if (e.button === 0) down(e, e.clientX, e.clientY); });
+  doc.addEventListener("mousemove", e => { if (drag) moveTo(e.clientX, e.clientY); else if (hold && Math.hypot(e.clientX - sx, e.clientY - sy) > 8) { clearTimeout(hold); hold = null; } });
+  doc.addEventListener("mouseup", e => end(e.clientX, e.clientY));
+  doc.addEventListener("keydown", e => { if (e.key === "Escape" && drag) end(0, 0, true); });
+}
+/* Fokus auf heute: aktuelle Woche, heutiger Tag offen und im Blick */
+function focusToday(moveFocus) {
+  const td = today(), cur = monday(new Date());
+  if (view !== "woche") setView("woche");
+  if (wk !== cur) goWeek(cur);
+  openDays.add(td); render();
+  const d = Math.round((parse(td) - parse(wk)) / 864e5), el = g("wpday" + d);
+  if (!el || g("wpStart").hidden === false) return;
+  el.open = true; el.scrollIntoView({block: "start", behavior: moveFocus ? "smooth" : "auto"});
+  if (moveFocus) el.querySelector("summary").focus({preventScroll: true});
+}
 function goWeek(w) { wk = w; plan = plans[wk] || null; startOpen = false; startMode = ""; pickDays = null; render(); }
 function showDay(date, focus) {
   const w = monday(parse(date)); if (w !== wk) goWeek(w);
@@ -736,6 +846,7 @@ function renderBar() {
       <span class="mk" aria-hidden="true">${"<i></i>".repeat(Math.min(ck, 3))}${"<i class='p'></i>".repeat(Math.min(open, Math.max(0, 3 - Math.min(ck, 3))))}</span></button>`;
   }).join("");
   const rel = wk === cur ? "Diese Woche" : wk === addDays(cur, 7) ? "Nächste Woche" : wk === addDays(cur, -7) ? "Letzte Woche" : "";
+  g("wpToday").hidden = wk === cur;
   g("wpBarS").textContent = [rel, !plan ? (wk < cur ? "kein Plan" : "noch kein Plan") : !planned ? "Plan noch leer" : wk > cur ? `${planned} Mahlzeiten geplant` : `${cooked} von ${planned} Mahlzeiten gekocht`].filter(Boolean).join(" · ");
 }
 function updPick() {
@@ -813,7 +924,7 @@ function render() {
     const meals = slots.filter(q => dd[q]), done = k ? meals.filter(q => k.isCooked(date, dd[q].id, q)).length : 0;
     const names = meals.map(q => esc(M[dd[q].id] ? M[dd[q].id].t : "")).filter(Boolean);
     const head = `<summary><span class="dh"><span class="dname">${DAYS[d]} <span class="dt">${dm(date)}</span>${isToday ? ` <span class="pill">Heute</span>` : ""}${T.sport && on ? ` <span class="pill">${SPORTS[T.sport][0]}</span>` : ""}</span>
-      <span class="dsum">${on ? `${meals.length ? `${fmt(s.kcal)} kcal` : "noch leer"}${meals.length && date <= td && k ? ` · ${done}/${meals.length} gekocht` : ""}` : "nicht geplant"}</span>
+      <span class="dsum">${date < td ? "vorbei · " : ""}${on ? `${meals.length ? `${fmt(s.kcal)} kcal` : "noch leer"}${meals.length && date <= td && k ? ` · ${done}/${meals.length} gekocht` : ""}` : "nicht geplant"}</span>
       ${names.length ? `<span class="dmeals">${names.join(" · ")}</span>` : ""}</span></summary>`;
     const body = on ? `${sportHint(T)}
       <p class="tot">${fmt(s.kcal)} / ${fmt(T.kcal)} kcal · ${s.prot} g Eiweiß</p>
@@ -822,13 +933,13 @@ function render() {
         <label class="wp-note"><span class="sr-only">Notiz für ${DAYS[d]}</span>
         <input type="text" data-note="${date}" maxlength="200" placeholder="z. B. Gäste, Reste, Einkauf" value="${esc(notes[date] || "")}"></label></details>`
       : `<p class="note" style="margin:0">Dieser Tag ist nicht im Plan.</p>${date >= td ? `<button type="button" class="btn" data-dayon="${d}">${DAYS[d]} planen</button>` : ""}`;
-    return `<details class="wp-day${isToday ? " today" : ""}${on ? "" : " off"}" id="wpday${d}" data-date="${date}"${openDays.has(date) ? " open" : ""}>${head}<div class="wp-dbody">${body}</div></details>`;
+    return `<details class="wp-day${isToday ? " today" : ""}${date < td ? " past" : ""}${on ? "" : " off"}" id="wpday${d}" data-date="${date}"${openDays.has(date) ? " open" : ""}>${head}<div class="wp-dbody">${body}</div></details>`;
   }).join("");
   renderShop(M);
 }
 function empty(slot, d, T) {
   const label = slotLabel(slot, T);
-  return `<li class="wp-meal empty"><span class="wp-ck-gap none" aria-hidden="true"></span><div><span class="slot">${label}</span><span class="note">Noch frei</span></div>
+  return `<li class="wp-meal empty" data-pos="${d}|${slot}"><span class="wp-ck-gap none" aria-hidden="true"></span><div><span class="slot">${label}</span><span class="note">Noch frei</span></div>
     <div class="btns"><button type="button" class="iconbtn" data-swap="${d}|${slot}" aria-label="${label} am ${DAYS[d]}: Vorschlag holen">Vorschlag</button></div></li>`;
 }
 function meal(m, slot, d, T, M, canCook) {
@@ -843,13 +954,23 @@ function meal(m, slot, d, T, M, canCook) {
   if (m.double) pills.push(`<span class="pill">Doppelt kochen, Rest für morgen Mittag</span>`);
   if (h) pills.push(`<span class="pill ${RATE[h[2]] >= 1.2 ? "warn" : ""}" title="${esc(h[3])}">${role === "nachher" ? "Nach" : "Vor"} dem Training: ${esc(h[2])}</span>`);
   const ckb = canCook && !m.out ? `<button type="button" class="wp-ck" data-ck="${d}|${slot}" aria-pressed="${done}" aria-label="${label} am ${DAYS[d]} gekocht">✓</button>` : `<span class="wp-ck-gap${canCook ? "" : " none"}" aria-hidden="true"></span>`;
-  return `<li class="wp-meal${m.out ? " out" : ""}${done ? " cooked" : ""}">${ckb}<div><span class="slot">${label}${done ? " · gekocht" : ""}</span>
+  const key = `${d}|${slot}`, mo = moreOpen === key, mv = moverOpen === key;
+  return `<li class="wp-meal${m.out ? " out" : ""}${done ? " cooked" : ""}" data-pos="${key}" data-drag="1">${ckb}<div><span class="slot">${label}${done ? " · gekocht" : ""}</span>
     <button type="button" class="ttl" data-open="${esc(r.id)}">${srcBadge(r, 16)} ${esc(r.t)}</button>
     <div class="facts"><span>${fmtF(m.f)} ${m.f === 1 ? "Portion" : "Portionen"}</span><span>${fmt(r.n[0] * m.f)} kcal</span><span>${Math.round(r.n[1] * m.f)} g Eiweiß</span>${r.tm && !m.rest ? `<span>${r.tm} Min.</span>` : ""}</div>
     ${pills.length ? `<div class="pills">${pills.join("")}</div>` : ""}</div>
-    <div class="btns"><button type="button" class="iconbtn" data-swap="${d}|${slot}" aria-label="${label} am ${DAYS[d]} tauschen">Tauschen</button>
-    <button type="button" class="iconbtn" data-out="${d}|${slot}" aria-pressed="${!!m.out}" aria-label="${label} am ${DAYS[d]}: auswärts essen">Auswärts</button>
-    ${plan.self ? `<button type="button" class="iconbtn" data-del="${d}|${slot}" aria-label="${label} am ${DAYS[d]} entfernen">Entfernen</button>` : ""}</div></li>`;
+    <div class="btns"><button type="button" class="iconbtn" data-swap="${key}" aria-label="${label} am ${DAYS[d]} tauschen">Tauschen</button>
+    <button type="button" class="iconbtn" data-more="${key}" aria-expanded="${mo}" aria-controls="wpm${d}${slot}" aria-label="Mehr zu ${label} am ${DAYS[d]}">Mehr</button></div>
+    <div class="wp-more" id="wpm${d}${slot}" ${mo ? "" : "hidden"}>
+      <button type="button" class="iconbtn" data-out="${key}" aria-pressed="${!!m.out}" aria-label="${label} am ${DAYS[d]}: auswärts essen">Auswärts</button>
+      <button type="button" class="iconbtn" data-mover="${key}" aria-expanded="${mv}" aria-label="${label} am ${DAYS[d]} verschieben">Verschieben</button>
+      <button type="button" class="iconbtn" data-del="${key}" aria-label="${label} am ${DAYS[d]} entfernen">Entfernen</button>
+      ${mv ? `<div class="wp-mover" role="group" aria-label="${esc(r.t)} verschieben">
+        <label>Tag <select data-mv="d">${DAYS.map((n, i) => `<option value="${i}" ${i === d ? "selected" : ""}>${n}, ${dm(dateOf(i))}</option>`).join("")}</select></label>
+        <label>Mahlzeit <select data-mv="s">${SLOTS.map(([k2, l]) => `<option value="${k2}" ${k2 === slot ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <button type="button" class="btn primary" data-mvgo="${key}">Hierhin verschieben</button></div>` : ""}
+      <p class="note wp-hold">Tipp: Gericht lange halten und auf einen anderen Platz, Tag oder eine Kachel oben ziehen.</p>
+    </div></li>`;
 }
 /* Einkaufsliste: nur Kernzutaten, Vorrat und Optionales eingeklappt, je Posten das Gericht mit Tagen */
 function shopItems(M) {
@@ -873,8 +994,10 @@ function renderShop(M) {
     <span class="what"><b>${esc(it.name)}</b> ${it.name !== amount(it) ? `<span class="note">${esc(amount(it))}</span>` : ""}<span class="for">für ${esc(it.dishes.join("; "))}</span></span></li>`;
   const kern = items.filter(i => i.role === "k"), opt = items.filter(i => i.role === "o"), vor = items.filter(i => i.role === "v");
   const groups = [...CATS.map(c => c[0]), "Sonstiges"].map(c => [c, kern.filter(i => i.cat === c).sort((a, b) => a.name.localeCompare(b.name, "de"))]).filter(x => x[1].length);
-  g("wpShop").hidden = false;
-  g("wpShop").innerHTML = `<div class="dlg-head"><h2>Einkaufsliste für die Woche</h2><div class="row-btns"><button class="btn" type="button" id="wpCopy">Teilen</button><button class="btn" type="button" id="wpUncheck">Haken entfernen</button></div></div>
+  const sh = g("wpShop"); sh.hidden = !items.length; sh.open = shopOpen;
+  const left = kern.filter(i => !wchecked[i.key]).length;
+  sh.innerHTML = `<summary><span class="sumt"><span>Einkaufsliste</span><span class="note" id="wpShopN">${left ? `${left} von ${kern.length} noch zu kaufen` : "alles erledigt ✓"}</span></span></summary>
+    <div class="dlg-head"><span class="sr-only">Einkaufsliste für die Woche</span><div class="row-btns"><button class="btn" type="button" id="wpCopy">Teilen</button><button class="btn" type="button" id="wpUncheck">Haken entfernen</button></div></div>
     <p class="note" style="margin:0">Nur was du wirklich brauchst, für ${persons} ${persons === 1 ? "Person" : "Personen"}. Reste sind schon eingerechnet.</p><p class="note" id="wpCopyMsg" aria-live="polite" style="margin:0"></p>` +
     groups.map(([c, xs]) => `<h3>${c}</h3><ul>${xs.map(li).join("")}</ul>`).join("") +
     (vor.length ? `<details><summary class="note" style="cursor:pointer;margin-top:12px;min-height:32px">Im Vorrat prüfen (${vor.length})</summary><ul>${vor.map(li).join("")}</ul></details>` : "") +
@@ -920,7 +1043,9 @@ function init() {
   if (!load("wp-plans", null) && Object.keys(plans).length) savePlans();
   mount();
   const show = () => { if (!g("v-plan").hidden) render(); };
-  doc.addEventListener("tab-shown", e => { if (e.detail === "plan") render(); });
+  // Beim Öffnen des Wochenplans: heute im Blick (nach der Scroll-Wiederherstellung von layout.js)
+  doc.addEventListener("tab-shown", e => { if (e.detail !== "plan") return; render();
+    if (view === "woche" && plans[monday(new Date())] && !doc.querySelector("dialog[open]")) setTimeout(() => focusToday(false), 80); });
   doc.querySelector(".tabs").addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) setTimeout(show, 0); });
   doc.addEventListener("saison-ready", () => show());
   doc.addEventListener("kal-changed", () => { if (!g("v-plan").hidden && view === "woche") render(); });
