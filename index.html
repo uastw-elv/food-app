@@ -157,6 +157,9 @@ textarea { width: 100%; min-height: 60px }
 .catord .iconbtn { min-width: 40px; min-height: 36px; font-size: 15px }
 .what b { font-weight: 600 } .for { display: block; font-size: 12px; color: var(--muted) }
 .row-btns { display: flex; flex-wrap: wrap; gap: 8px }
+.shop-price { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; background: var(--accent-soft) }
+.shop-price b { font-size: 1.15rem }
+.shop-price .note { flex-basis: 100%; margin: 0 }
 .persons { display: flex; align-items: center; gap: 8px; margin: 4px 0 10px; flex-wrap: wrap }
 .persons output { min-width: 2.2em; text-align: center; font-weight: 700; font-size: 1.15rem }
 .persons .round { width: 44px; height: 44px; font-size: 1.3rem }
@@ -241,6 +244,7 @@ textarea { width: 100%; min-height: 60px }
           <button class="round small" type="button" id="persPlus" aria-label="Eine Person mehr">+</button>
           <span id="persTxt">Personen</span></div>
         <p class="note" id="persNote" style="margin:0 0 6px"></p>
+        <p class="shop-price" id="shopPrice" hidden></p>
         <p class="note" id="copyMsg" aria-live="polite" style="margin:0"></p>
         <div id="shopList"></div></div>
     </div>
@@ -650,8 +654,13 @@ function renderPicks() {
   $("persMinus").disabled = persons <= 1; $("persPlus").disabled = persons >= 20;
   const own = sel.filter(r => perDish[r.id] && perDish[r.id] !== persons).length;
   $("persNote").textContent = sel.length ? "Mengen sind auf diese Personenzahl umgerechnet." + (own ? ` ${own} Gericht${own > 1 ? "e haben" : " hat"} eine eigene Zahl (unter „Deine Auswahl“).` : "") : "";
+  const pr = priceOf(sel); $("shopPrice").hidden = !sel.length;
+  $("shopPrice").innerHTML = sel.length ? `<span>Geschätzter Einkauf</span><b>ca. ${euro(pr.sum)}</b><span class="note">${pr.miss ? `${pr.miss} Gericht${pr.miss > 1 ? "e" : ""} ohne Preis. ` : ""}Schätzung nach verbrauchter Menge, nicht nach Packungsgröße.</span>` : "";
   $("copyMsg").textContent = "";
 }
+const euro = n => n.toFixed(2).replace(".", ",") + " €";
+// Preis für den Einkauf: €/Portion des Rezepts × Personen dieses Gerichts
+function priceOf(sel) { let sum = 0, miss = 0; sel.forEach(r => { const p = r.n && r.n[6]; if (p) sum += p * pplOf(r); else miss++; }); return {sum, miss}; }
 const setPersons = n => { persons = Math.min(20, Math.max(1, n)); savePersons(); renderPicks(); };
 $("persMinus").onclick = () => setPersons(persons - 1);
 $("persPlus").onclick = () => setPersons(persons + 1);
@@ -685,7 +694,8 @@ $("clearPicks").onclick = () => {
 $("copyList").onclick = async () => {
   const {sel, items} = shopping(); if (!sel.length) return;
   const kern = items.filter(i => i.role === "k");
-  const txt = "Einkaufsliste – " + sel.map(r => `${r.t} (${pplOf(r)} P.)`).join(", ") + "\n\n" +
+  const pr = priceOf(sel);
+  const txt = "Einkaufsliste – " + sel.map(r => `${r.t} (${pplOf(r)} P.)`).join(", ") + `\nGeschätzt ca. ${euro(pr.sum)}` + "\n\n" +
     catList().map(c => { const xs = kern.filter(i => i.cat === c && !checked[i.key] && !home[i.key]); return xs.length ? c + "\n" + xs.map(i => `- ${i.name}${i.name !== amount(i) ? " (" + amount(i) + ")" : ""} – für ${i.dishes.join(", ")}`).join("\n") : ""; }).filter(Boolean).join("\n\n");
   if (navigator.share) {
     try { await navigator.share({title: "Einkaufsliste", text: txt}); $("copyMsg").textContent = "Geteilt."; return; }
