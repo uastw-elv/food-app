@@ -94,8 +94,7 @@ function render(el) {
   if (!month) month = selDay.slice(0, 7);
   const [y, m] = month.split("-").map(Number), first = new Date(y, m - 1, 1);
   const start = addDays(iso(first), -((first.getDay() + 6) % 7));
-  const wk = WP.weekOf ? WP.weekOf() : null;
-  const planned = date => wk && date >= wk.start && date <= wk.end && WP.plannedOn ? WP.plannedOn(date).filter(p => !p.out) : [];
+  const planned = date => WP.plannedOn ? WP.plannedOn(date).filter(p => !p.out) : [];
   let rows = "";
   for (let w = 0; w < 6; w++) {
     const ws = addDays(start, w * 7); if (w >= 4 && parse(ws).getMonth() !== m - 1) break;
@@ -114,7 +113,7 @@ function render(el) {
     <button type="button" class="ttl" data-open="${esc(e.id)}">${esc(e.t)}</button></div>${btn}</li>`;
   const plOpen = pl.filter(p => !isCooked(selDay, p.id, p.s));
   const dayParts = parts.map(p => { try { const h = p.render(selDay); return h ? `<h4>${esc(p.title)}</h4>${h}` : ""; } catch (e) { return ""; } }).join("");
-  const inWeek = wk && selDay >= wk.start && selDay <= wk.end;
+  const inWeek = WP.hasPlan ? WP.hasPlan(selDay) : false;
   // Verlauf: nur gekochte Gerichte, neueste zuerst
   const dates = Object.keys(c).filter(d => d <= td).sort().reverse();
   const total = dates.reduce((a, d) => a + c[d].length, 0);
@@ -132,7 +131,7 @@ function render(el) {
       <h4>Gekocht</h4>${ck.length ? `<ul class="kal-list">${ck.map(e => li(e, `<button type="button" class="iconbtn" data-un="${esc(e.id)}|${esc(e.s || "")}" aria-label="${esc(e.t)} nicht gekocht, aus dem Kalender entfernen">Entfernen</button>`)).join("")}</ul>`
         : `<p class="note" style="margin:0">${canCook ? "Noch nichts abgehakt." : "Liegt in der Zukunft."}</p>`}
       ${plOpen.length ? `<h4>Geplant</h4><ul class="kal-list">${plOpen.map(p => li(p, p.out || p.rest || !canCook ? "" : `<button type="button" class="iconbtn" data-ck="${esc(p.id)}|${p.s}" aria-label="${esc(p.label)}: ${esc(p.t)} als gekocht abhaken">Gekocht ✓</button>`)).join("")}</ul>` : ""}
-      ${inWeek ? `<div><button type="button" class="btn" data-goweek>Im Wochenplan zeigen</button></div>` : ""}
+      ${inWeek || selDay >= td ? `<div><button type="button" class="btn" data-goweek>${inWeek ? "Im Wochenplan zeigen" : "Diese Woche planen"}</button></div>` : ""}
       ${dayParts}
     </section>
     <details class="panel kal-more" id="kalHist"${histOpen ? " open" : ""}><summary>Verlauf <span class="note">${total} gekocht${thisMonth ? ` · ${thisMonth} in diesem Monat` : ""}</span></summary>
