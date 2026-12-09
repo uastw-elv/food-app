@@ -1,4 +1,4 @@
-/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: 2f74233f8e00
+/* Service Worker der Rezept-App, erzeugt von pipeline/pwa_build.py. Version: 3cf7a37d4bf6
    Alle App-Dateien werden beim Installieren geladen (offline nutzbar). Jede Datei hat einen Inhalts-Hash,
    bei Updates werden nur geänderte Dateien neu geladen. */
 const FILES = {
@@ -7,6 +7,7 @@ const FILES = {
  "bilder.json": "69a26eca8250",
  "entdecken.js": "20408b66c059",
  "favoriten.js": "7b09938795bd",
+ "filterplus.js": "9d6f3cc9bd96",
  "fonts/BricolageGrotesque-latin-ext.woff2": "1d04719f1325",
  "fonts/BricolageGrotesque-latin.woff2": "85f55a58a31e",
  "fonts/Inter-latin-ext.woff2": "a28eb6d3ccb5",
@@ -16,7 +17,7 @@ const FILES = {
  "icon-512.png": "5d58c1be9a93",
  "icon-maskable-512.png": "531d81c336ed",
  "igliste.json": "8c82bcdc3b05",
- "index.html": "83d7cdfddb67",
+ "index.html": "6aeb60bbffc3",
  "kalender.js": "c94a75b76b0f",
  "kalorien.js": "bef8e606d18c",
  "ki_B00.json": "4ce25751ac71",
@@ -41,7 +42,7 @@ const FILES = {
  "kuehlschrank.js": "2f00aa8c7fc6",
  "layout.js": "a2084216e091",
  "manifest.webmanifest": "803ed8643b3c",
- "pwa-sync.js": "63448d602c92",
+ "pwa-sync.js": "b253ac591aea",
  "pwa.css": "2a5f270986d6",
  "pwa.js": "21269b5b7975",
  "rezepte.json": "3733f1f378e0",
