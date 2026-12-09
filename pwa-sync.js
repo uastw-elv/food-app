@@ -38,7 +38,7 @@
      Ansicht, Startseite. Persönliche Daten wie ein späterer Kalorienzähler kommen einfach NICHT in diese Liste. */
   const SHARED = { "rk-colls": "Sammlungen", "rk-picks": "Einkauf", "rk-checked": "Einkauf", "rk-persons": "Einkauf",
     "rk-perdish": "Einkauf", "wp-plan": "Wochenplan", "wp-plans": "Wochenplan", "wp-notes": "Wochenplan", "wp-checked": "Wochenplan", "kb-items": "Kühlschrank", "wp-cal": "Kalender",
-    "rk-mods": "Zutaten", "rk-zprefs": "Zutaten" };
+    "rk-mods": "Zutaten", "rk-zprefs": "Zutaten", "rk-gekocht": "Gekocht" };
   const SHC = "geteilt";
   const proto = Storage.prototype, oSet = proto.setItem, oDel = proto.removeItem;
   const raw = k => { try { return localStorage.getItem(k) } catch (e) { return null } };
